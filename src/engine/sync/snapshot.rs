@@ -30,17 +30,10 @@ impl Measurement {
     fn resolve(self, sid: &str) -> Result<(ProjectionKey, metrics::ContextMetrics)> {
         let mut entries = self.plan.load(|_| {})?;
         let primary = self.personal && continuity::main(sid);
-        if primary {
-            continuity::excerpts(&mut entries);
-        }
         let root = continuity::effective_root(&mut entries, self.root)?.message;
-        let usage = context::measure(
-            &entries,
-            &self.model,
-            root,
-            continuity::tools(&self.config, self.personal, primary),
-            sid,
-        );
+        let (defs, _) =
+            continuity::project_tools(&mut entries, &self.config, self.personal, primary);
+        let usage = context::measure(&entries, &self.model, root, defs, sid);
         Ok((self.key, usage))
     }
 }
@@ -156,16 +149,7 @@ impl State {
     ) -> Result<Snapshot> {
         let (catalog, routes, agents) = self.registry.catalog(providers, &self.config);
         let mut agents = agents;
-        for a in &mut agents {
-            a.pending_proxy = a.auto_update
-                && self.pending_proxy.contains(&a.id)
-                && !self.jobs.contains_key(&a.id);
-            if let Some(progress) = self.jobs.get(&a.id) {
-                a.progress = progress.clone();
-            } else if let Some(error) = self.job_errors.get(&a.id) {
-                a.progress = format!("Error: {error}");
-            }
-        }
+        self.agent_progress_fields(&mut agents);
         let mut snap = Snapshot {
             subagent_settings: Some(subagent::settings::load()),
             directory_policy: Some(DirectoryPolicy {
@@ -194,6 +178,15 @@ impl State {
                     let mut t = t.clone();
                     if t.source != id {
                         t.result.clear();
+                        t.acceptance.clear();
+                        t.artifacts.clear();
+                        // Keep the derived status available without exposing content digests.
+                        if !t.artifact_digest.is_empty() {
+                            t.artifact_digest = "redacted".into();
+                            if let Some(c) = &mut t.verification {
+                                c.artifact_digest = "redacted".into();
+                            }
+                        }
                     }
                     t.signature.clear();
                     t.endpoint.clear();
@@ -279,5 +272,20 @@ impl State {
             personal: session.personal,
             config: self.config.clone(),
         }))
+    }
+}
+
+impl State {
+    pub(in crate::engine) fn agent_progress_fields(&self, agents: &mut [AgentInfo]) {
+        for a in agents {
+            a.pending_proxy = a.auto_update
+                && self.pending_proxy.contains(&a.id)
+                && !self.jobs.contains_key(&a.id);
+            if let Some(progress) = self.jobs.get(&a.id) {
+                a.progress = progress.clone();
+            } else if let Some(error) = self.job_errors.get(&a.id) {
+                a.progress = format!("Error: {error}");
+            }
+        }
     }
 }

@@ -305,6 +305,29 @@ fn swap(dir: &Path, stage: &Path) -> Result<()> {
     }
     Ok(())
 }
+#[cfg(windows)]
+fn unattended() -> bool {
+    env::args_os().nth(3).as_deref() == Some(std::ffi::OsStr::new("--no-dialog"))
+}
+
+fn update_child(path: PathBuf) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+        let mut child = Command::new(path);
+        // The test substitutes console binaries for both Setup and Desktop.
+        // A new console can close during startup (STATUS_CONTROL_C_EXIT).
+        if unattended() {
+            child.creation_flags(CREATE_NO_WINDOW);
+        }
+        child
+    }
+    #[cfg(not(windows))]
+    Command::new(path)
+}
+
 fn install(dir: &Path, stage: &Path, hashes: &str) -> Result<()> {
     let setup = cfg!(windows) && hashes.len() == 64;
     ensure!(
@@ -318,10 +341,12 @@ fn install(dir: &Path, stage: &Path, hashes: &str) -> Result<()> {
             .context("Invalid install path")?
             .trim_start_matches(r"\\?\");
         log("setup.start", None);
-        let status = Command::new(stage.join(SETUP))
+        let mut setup = update_child(stage.join(SETUP))
             .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"])
             .arg(format!("/DIR={path}"))
-            .status()?;
+            .spawn()?;
+        log("setup.spawn", Some(setup.id().into()));
+        let status = setup.wait()?;
         log("setup.exit", status.code().map(i64::from));
         ensure!(status.success(), "Setup failed: {status}");
     } else {
@@ -407,9 +432,11 @@ fn apply() -> Result<()> {
     #[cfg(windows)]
     wait_image(&dir.join(packaged(binaries()[0])), "cli.release")?;
     File::create_new(stage.join("reserved"))?;
+    log("helper.reserved", None);
     wait_lock(&exit, "desktop.wait", Duration::from_secs(30))?;
     drop(exit);
     ensure!(stage.join("commit").is_file(), "Desktop cancelled update");
+    log("helper.committed", None);
     let hashes = env::args().nth(2).context("Missing update checksum")?;
     #[cfg(windows)]
     let result = wait_image(&dir.join(packaged(binaries()[1])), "desktop.release")
@@ -421,7 +448,7 @@ fn apply() -> Result<()> {
     } else {
         log("install.ok", None);
     }
-    let mut restart = Command::new(dir.join(packaged(binaries()[1])));
+    let mut restart = update_child(dir.join(packaged(binaries()[1])));
     restart
         .env_remove("NOUS_UPDATE_ERROR")
         .env_remove("NOUS_UPDATE_CLEANUP")
@@ -459,7 +486,7 @@ fn apply() -> Result<()> {
     for _ in 0..15 {
         if let Some(status) = child.try_wait()? {
             log("restart.exit", status.code().map(i64::from));
-            ensure!(status.success(), "Desktop exited during startup");
+            ensure!(status.success(), "Desktop exited during startup ({status})");
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -506,15 +533,19 @@ pub fn run_helper() -> bool {
         failure("helper.failed", &e);
         eprintln!("Nous update: {e:#}");
         #[cfg(windows)]
-        if env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("commit").is_file()))
-            == Some(true)
+        if env::current_exe().is_ok_and(|p| p.parent().is_some_and(|d| d.join("commit").is_file()))
         {
+            // Only an explicitly unattended helper may skip the modal UI. The
+            // desktop never passes this argument. Both paths still exit 1.
+            if unattended() {
+                log("helper.no_dialog", None);
+                std::process::exit(1);
+            }
             use windows_sys::{
                 Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
                 core::w,
             };
+            log("helper.dialog", None);
             // SAFETY: static NUL-terminated text, no borrowed window handle.
             unsafe {
                 MessageBoxW(

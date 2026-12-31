@@ -4,7 +4,7 @@ use nous::Task as Receipt;
 use std::cell::OnceCell;
 
 pub(super) fn attention(t: &Receipt) -> bool {
-    matches!(t.state.as_str(), "failed" | "interrupted")
+    matches!(t.state.as_str(), "failed" | "interrupted") || t.verification_status() == "failed"
 }
 
 pub(super) fn execution_tip(task: &Receipt) -> String {

@@ -189,8 +189,8 @@ impl Engine {
             payload["context"] = tokio::task::spawn_blocking(move || -> Result<Value> {
                 let mut entries = plan.load(|_| {})?;
                 let root = continuity::effective_root(&mut entries, root)?;
-                continuity::excerpts(&mut entries);
-                let usage = context::measure(&entries, &m, root.message.clone(), continuity::tools(&cfg,true,true), &id);
+                let (defs, _) = continuity::project_tools(&mut entries,&cfg,true,true);
+                let usage = context::measure(&entries, &m, root.message.clone(), defs, &id);
                 Ok(json!({"at":now(), "used":usage.used, "window":usage.window, "estimated":usage.estimated,
                     "parts":continuity::parts(&entries,&root,usage), "last":continuity::last(&entries)}))
             }).await??;
@@ -280,8 +280,7 @@ impl Engine {
                 return Ok((None, 0, 0));
             }
             let root = continuity::effective_root(&mut entries, root)?;
-            continuity::excerpts(&mut entries);
-            let defs = continuity::tools(&cfg, true, true);
+            let (defs, _) = continuity::project_tools(&mut entries, &cfg, true, true);
             let usage = context::measure(&entries, &model, root.message, defs.clone(), &s.id);
             let limit = continuity::limit(&model);
             if (mode == Boundary::Idle && !settings.reached(usage))

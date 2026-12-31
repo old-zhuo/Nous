@@ -1,6 +1,7 @@
 mod epochs;
 pub(crate) mod managed;
 mod network;
+mod permission;
 mod routes;
 mod runtime;
 mod scheduler;
@@ -8,6 +9,7 @@ mod subagents;
 mod sync;
 mod title;
 use crate::{store::Store, tools::Progress, *};
+use store::operations::Kind as OpKind;
 
 use serde_json::json;
 use std::{
@@ -15,6 +17,23 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 use tokio_util::sync::CancellationToken;
+
+// The final counter for a killed request is unknowable. Persist the reservation
+// before handing it to HTTP and leave the in-flight result explicitly open.
+tokio::task_local! { static OWNER: (Engine,String); }
+pub(crate) fn request_checkpoint() -> Result<()> {
+    if !diagnostics::enabled() {
+        return Ok(());
+    }
+    OWNER
+        .try_with(|(engine, id)| {
+            let mut st = engine.lock();
+            let run = st.runs.get(id).context("Turn ended before request")?;
+            ensure!(!run.cancel.is_cancelled(), "cancelled");
+            st.budget_checkpoint(id)
+        })
+        .unwrap_or(Ok(()))
+}
 
 fn redact(entry: &mut Entry) {
     if let Some(data) = entry.data.as_object_mut() {
@@ -47,6 +66,8 @@ struct Waiting {
     resume: tokio::sync::oneshot::Sender<()>,
 }
 struct Run {
+    budget: budget::Budget,
+    policy: tools::policy::Harness,
     children: subagents::Scope,
     changes: sync::Changes,
     directory_answer: Option<tokio::sync::oneshot::Sender<DirectoryChoice>>,
@@ -75,6 +96,7 @@ struct ProjectionKey {
     config_epoch: u64,
 }
 struct State {
+    actions: HashMap<String, (String, CancellationToken)>,
     archive: subagents::Archive,
     directory_revision: String,
     registry: runtime::Registry,
@@ -83,7 +105,6 @@ struct State {
     pending_proxy: std::collections::HashSet<String>,
     jobs: HashMap<String, String>,
     job_errors: HashMap<String, String>,
-    agent_epoch: u64,
     network: network::Network,
     workspaces: workspaces::Registry,
     projections: HashMap<String, (ProjectionKey, Option<metrics::ContextMetrics>)>,
@@ -114,20 +135,47 @@ impl State {
             .context("Question expired")?;
         let wait = run.waiting.as_ref().context("Question expired")?;
         let cancelled = answers.is_none();
+        let mut data = wait.metadata.clone();
         let text = if let Some(answers) = answers {
             wait.questions.validate(&answers)?;
             json!({"answers": answers}).to_string()
+        } else if let Some(reason) = run.budget.snapshot().stopped_by {
+            data["stopped_by"] = json!(reason);
+            format!("Run budget exhausted ({reason:?})")
         } else {
             "Cancelled by user".to_owned()
         };
-        run.meter.resume();
-        let mut data = wait.metadata.clone();
         data["ms"] = wait.setup_ms.into();
         data["failed"] = cancelled.into();
         data["cancelled"] = cancelled.into();
         self.store.push(id, "tool", &text, data)?;
         run.live = Live::default();
-        let _ = run.waiting.take().unwrap().resume.send(());
+        let wait = run.waiting.take().unwrap();
+        run.refresh_activity();
+        let _ = wait.resume.send(());
+        Ok(())
+    }
+    fn budget_checkpoint(&mut self, id: &str) -> Result<()> {
+        if !diagnostics::enabled() {
+            return Ok(());
+        }
+        let run = &self.runs[id];
+        run.meter
+            .mark(diagnostics::Mark::Budget(Box::new(run.budget.snapshot())));
+        self.store.state(id, "running")
+    }
+    fn token_notice(&mut self, id: &str) -> Result<()> {
+        let run = &self.runs[id];
+        let Some(text) = run.budget.token_notice() else {
+            return Ok(());
+        };
+        if diagnostics::enabled() {
+            run.meter
+                .mark(diagnostics::Mark::Budget(Box::new(run.budget.snapshot())));
+        }
+        self.store
+            .push(id, "notice", &text, json!({"token_budget":true}))?;
+        self.rev += 1;
         Ok(())
     }
 }
@@ -268,6 +316,7 @@ impl Engine {
         let providers = providers::Providers::new(config.cell)?;
         let engine = Self {
             shared: Arc::new(Mutex::new(State {
+                actions: HashMap::new(),
                 archive: subagents::Archive::load()?,
                 registry: runtime::Registry::new(),
                 transfers: Default::default(),
@@ -275,7 +324,6 @@ impl Engine {
                 pending_proxy: Default::default(),
                 jobs: Default::default(),
                 job_errors: Default::default(),
-                agent_epoch: 0,
                 network: network::Network::load()?,
                 workspaces: workspaces::Registry::load()?,
                 projections: HashMap::new(),
@@ -311,7 +359,11 @@ impl Engine {
             .all()?
             .iter()
             .any(|s| s.model.starts_with("agent:") && !s.model.ends_with('/'));
-        if need_discovery || engine.lock().registry.has_app() {
+        let discover = {
+            let st = engine.lock();
+            st.config.harness.native() && (need_discovery || st.registry.has_app())
+        };
+        if discover {
             let e = engine.clone();
             tokio::spawn(async move {
                 e.rediscover().await;
@@ -332,18 +384,6 @@ impl Engine {
     }
     fn lock(&self) -> MutexGuard<'_, State> {
         self.shared.lock().unwrap_or_else(|e| e.into_inner())
-    }
-    async fn rediscover(&self) {
-        let epoch = self.lock().agent_epoch;
-        let mut registry = runtime::Registry::new().discover().await;
-        let mut st = self.lock();
-        if epoch == st.agent_epoch {
-            st.registry = registry;
-        } else {
-            registry.keep_newer(&st.registry);
-            st.registry = registry;
-        }
-        st.rev += 1;
     }
     pub async fn handle(&self, req: Request) -> Result<Reply> {
         self.handle_files(req, Vec::new()).await
@@ -530,8 +570,18 @@ impl Engine {
             return self.peer(&token, &name, arguments).await;
         }
         if matches!(req, Request::Discover) {
+            ensure!(
+                self.lock().config.harness.native(),
+                "Policy denied: native discovery"
+            );
             self.rediscover().await;
-            return Ok(Reply::default());
+            let st = self.lock();
+            let mut agent_catalog = st.registry.detailed(&self.providers, &st.config);
+            st.agent_progress_fields(&mut agent_catalog);
+            return Ok(Reply {
+                agent_catalog,
+                ..Reply::default()
+            });
         }
         if let Request::AgentTransfer { token, chunk, done } = req {
             return self.transfer(token, chunk, done);
@@ -639,8 +689,14 @@ impl Engine {
             input,
         } = req
         {
-            let (path, cmd) = {
-                let st = self.lock();
+            let op = uuid::Uuid::new_v4().simple().to_string();
+            let cancel = self.shutdown.child_token();
+            let (path, cmd, intent) = {
+                let mut st = self.lock();
+                ensure!(
+                    st.config.harness.extension(&name, false),
+                    "Policy denied: action"
+                );
                 let path = if let Some(project) = project {
                     project_path(&project)?
                 } else {
@@ -652,19 +708,34 @@ impl Engine {
                     .iter()
                     .find(|e| e.name == name && matches!(e.slot.as_str(), "panel" | "prompt"))
                     .context("no such action")?;
-                (path, ext.command.clone())
+                let cmd = ext.command.clone();
+                let intent = if st.store.get(&id).is_ok() {
+                    Some(
+                        st.store
+                            .begin_operation(&id, OpKind::Extension, None, false)?,
+                    )
+                } else {
+                    None
+                };
+                st.actions.insert(op.clone(), (id.clone(), cancel.clone()));
+                (path, cmd, intent)
             };
             let text = tools::shell(
                 &path,
                 &cmd,
                 Some(json!({"session":id,"input":input})),
                 60,
-                &CancellationToken::new(),
+                &cancel,
                 Arc::new(|_| {}),
             )
-            .await?;
+            .await;
+            let mut st = self.lock();
+            st.actions.remove(&op);
+            if let Some(intent) = intent {
+                st.store.end_operation(&id, intent, text.is_err())?;
+            }
             return Ok(Reply {
-                text,
+                text: text.with_context(|| format!("Action {op}"))?,
                 id,
                 ..Default::default()
             });
@@ -999,6 +1070,7 @@ impl Engine {
                 r.id = id;
             }
             Request::Resume { id } => {
+                st.store.cleared(&id)?;
                 let s = st.store.get(&id)?;
                 ensure!(
                     s.queued > 0 && !st.runs.contains_key(&id),
@@ -1009,6 +1081,17 @@ impl Engine {
                 if let Err(e) = st.bound_choice(&s)
                     && e.is::<runtime::CatalogNotReady>()
                 {
+                    // This rejection happens before dispatch. Record the
+                    // paused state without admitting or reordering anything.
+                    if diagnostics::enabled() {
+                        let queue = st.store.next_pending(&id)?.context("missing input")?.id;
+                        st.store.meter(&id)?.mark(diagnostics::Mark::Blocked {
+                            queue,
+                            reason: diagnostics::Reason::CatalogUnavailable,
+                        });
+                        st.store.state(&id, &s.state)?;
+                        st.rev += 1;
+                    }
                     return Err(e);
                 }
                 st.store.state(&id, "running")?;
@@ -1026,7 +1109,18 @@ impl Engine {
                     .cancel();
             }
             Request::Stop { id } => {
-                st.runs.get(&id).context("not running")?.cancel.cancel();
+                let mut stopped = false;
+                for (op, (owner, token)) in &st.actions {
+                    if owner == &id || op == &id {
+                        token.cancel();
+                        stopped = true;
+                    }
+                }
+                if let Some(run) = st.runs.get(&id) {
+                    run.cancel.cancel();
+                    stopped = true;
+                }
+                ensure!(stopped, "not running");
             }
             Request::Dequeue { id, key } => {
                 st.check_queued(&id, key)?;
@@ -1074,6 +1168,15 @@ impl Engine {
             Request::Change { id, field, value } => {
                 st.store.get(&id)?;
                 match field.as_str() {
+                    "review_operation" => {
+                        ensure!(
+                            !st.runs.contains_key(&id)
+                                && !st.actions.values().any(|(owner, _)| owner == &id),
+                            "Operation still running"
+                        );
+                        st.store.review(&id, value.parse()?)?;
+                        r.text = "Reviewed. No replay or automatic resume.".into();
+                    }
                     "pinned" => {
                         st.store.configure(&id, |s, _| {
                             s.pinned = value.parse()?;
@@ -1119,6 +1222,7 @@ impl Engine {
                         } else {
                             st.store.get(&id)?.model
                         };
+                        st.permitted_driver(&target)?;
                         let c = cat.metadata.get(&target).context("model not found")?;
                         ensure!(
                             !c.preferences.disabled && (field != "model" || c.visible()),
@@ -1267,6 +1371,19 @@ impl Engine {
                     "Restart the Host to enable or disable Nous Cell"
                 );
                 st.directory_revision = uuid::Uuid::new_v4().to_string();
+                for (_, token) in st.actions.values() {
+                    token.cancel();
+                }
+                st.registry.invalidate_probes();
+                if !config.harness.native() {
+                    for run in st
+                        .runs
+                        .values()
+                        .filter(|r| !r.agent.is_empty() && r.agent != "cell")
+                    {
+                        run.cancel.cancel();
+                    }
+                }
                 st.config = config;
                 st.config_epoch += 1;
             }
@@ -1283,7 +1400,10 @@ impl Engine {
                 self.shutdown.cancel();
             }
             Request::Shutdown => {
-                ensure!(st.runs.is_empty(), "host has active sessions");
+                ensure!(
+                    st.runs.is_empty() && st.actions.is_empty(),
+                    "host has active sessions"
+                );
                 self.shutdown.cancel();
             }
             Request::Search { .. }
@@ -1381,6 +1501,39 @@ impl Engine {
     ) -> Result<()> {
         let id = &s.id;
 
+        let (op, scopes) = {
+            let mut st = self.lock();
+            ensure!(
+                st.config.harness.extension("shell", false)
+                    && st.runs[id].policy == st.config.harness,
+                "Policy denied: explicit Shell"
+            );
+            budget::tool("shell", &item.text)?;
+            let node = st.store.get(id)?.head;
+            let scopes = if st.config.harness.task_verification == Some(false) {
+                Default::default()
+            } else {
+                st.store.check_files(id)?
+            };
+            (
+                st.store
+                    .begin_operation(id, OpKind::Shell, Some(node), false)?,
+                scopes,
+            )
+        };
+        let capture = || {
+            let path = s.path.clone();
+            let files = scopes.clone();
+            async move {
+                if files.is_empty() {
+                    return Default::default();
+                }
+                tokio::task::spawn_blocking(move || artifacts::capture(&path, &files))
+                    .await
+                    .unwrap_or_default()
+            }
+        };
+        let mut stamps: artifacts::Stamps = capture().await;
         let timer = meter.tool();
         let start = std::time::Instant::now();
         let output = tools::shell(
@@ -1391,14 +1544,33 @@ impl Engine {
             cancel,
             self.progress(id, "Shell", None),
         )
-        .await?;
+        .await;
         drop(timer);
+        if !stamps.is_empty() {
+            let after = capture().await;
+            stamps.retain(|key, digest| after.get(key) == Some(digest));
+        }
         let mut st = self.lock();
-        st.store.push(
+        let output = match output {
+            Ok(v) => v,
+            Err(mut e) => {
+                if let Some(f) = e.downcast_mut::<tools::ShellFailure>() {
+                    f.2 = stamps;
+                }
+                st.store.end_operation(id, op, true)?;
+                return Err(e);
+            }
+        };
+        st.store.append_receipt(
             id,
-            "output",
-            &output,
-            json!({"ms":start.elapsed().as_millis()}),
+            Entry {
+                kind: "output".into(),
+                text: output,
+                at: now(),
+                data: json!({"ms":start.elapsed().as_millis(),"shell_exit":0,"checked_deliveries":stamps}),
+                ..Default::default()
+            },
+            Some(op.receipt(false)),
         )?;
         st.runs.get_mut(id).unwrap().live = Live::default();
         st.rev += 1;
@@ -1425,6 +1597,10 @@ impl Engine {
                 m.effort.clone_from(&s.effort);
                 m.fast = s.fast;
             }
+            ensure!(
+                st.runs[id].policy == st.config.harness,
+                "Policy changed before execution"
+            );
             (st.config.clone(), s, model, st.store.initialization(id)?)
         };
         let model = model.context("model missing; change model or reload configuration")?;
@@ -1443,7 +1619,15 @@ impl Engine {
         let mut summaries = 0;
         loop {
             ensure!(!cancel.is_cancelled(), "cancelled");
-            let plan = self.lock().store.model_path(id)?;
+            let plan = {
+                let mut st = self.lock();
+                // Child usage may have settled during a prompt or tool batch.
+                // Deliver it before the next round without splitting the batch.
+                if cfg.harness.budget.reported_tokens != 0 {
+                    st.token_notice(id)?;
+                }
+                st.store.model_path(id)?
+            };
             let mut entries = tokio::task::spawn_blocking(move || plan.load(|_| {})).await??;
             let root = continuity::effective_root(&mut entries, root.clone())?;
             loop {
@@ -1465,6 +1649,23 @@ impl Engine {
                     })
                     .await?;
                     for e in cfg.extensions.iter().filter(|e| e.slot == "context") {
+                        if !cfg.harness.extension(&e.name, true) {
+                            continue;
+                        }
+                        let op = {
+                            let mut st = self.lock();
+                            ensure!(
+                                st.config.harness.extension(&e.name, true)
+                                    && st.config.harness == cfg.harness
+                                    && tools::policy::same_extension(
+                                        &cfg, &st.config, &e.name, "context"
+                                    ),
+                                "Policy denied: context extension changed"
+                            );
+                            budget::tool(&e.name, &input)?;
+                            st.store
+                                .begin_operation(id, OpKind::Extension, None, false)?
+                        };
                         let _timer = meter.tool();
                         let output = tools::shell(
                             &tools::cwd(&s),
@@ -1474,7 +1675,9 @@ impl Engine {
                             cancel,
                             self.progress(id, &e.name, None),
                         )
-                        .await?;
+                        .await;
+                        self.lock().store.end_operation(id, op, output.is_err())?;
+                        let output = output?;
                         sources.insert(
                             format!("Extension {}", e.name),
                             format!("{}:\n{output}", e.description),
@@ -1501,10 +1704,22 @@ impl Engine {
                 let delta = self.lock().store.latest_input(id)?;
                 entries.extend(tokio::task::spawn_blocking(move || delta.load(|_| {})).await??);
             }
-            if primary {
-                continuity::excerpts(&mut entries);
+            let (mut defs, originals) = if self.lock().config.harness == cfg.harness {
+                continuity::project_tools(&mut entries, &cfg, s.personal, primary)
+            } else {
+                // A changed policy invalidates this turn's remaining grants.
+                // Avoid projecting evidence when its recovery tool is unavailable.
+                (vec![], Default::default())
+            };
+            {
+                let st = self.lock();
+                let scope = tools::catalog::Scope::session(s.personal, primary);
+                defs.retain(|d| {
+                    let n = d["function"]["name"].as_str().unwrap_or_default();
+                    scope.effect(&cfg, n) != tools::catalog::Effect::Extension
+                        || tools::policy::same_extension(&cfg, &st.config, n, "tool")
+                });
             }
-            let defs = continuity::tools(&cfg, s.personal, primary);
             let plan = if primary {
                 let usage = context::measure(&entries, m, root.message.clone(), defs.clone(), id);
                 let limit = continuity::limit(m);
@@ -1555,14 +1770,31 @@ impl Engine {
                     retain: 0,
                 }
             } else {
-                context::project(&entries, m, &root.message, &defs, manual, pressure)?
+                context::project_with_originals(
+                    &entries,
+                    m,
+                    &root.message,
+                    &defs,
+                    manual,
+                    pressure,
+                    &originals,
+                )?
             };
+            drop(originals);
             let compact = plan.compact;
             ensure!(
                 !compact || summaries < 2,
                 "Context too large. Shorten the message or switch models."
             );
+            let mut gate = permission::Batch::new(
+                &cfg,
+                tools::catalog::Scope::session(s.personal, primary),
+                &defs,
+            );
             let request = model::body(m, id, plan.messages, if compact { vec![] } else { defs });
+            let stats = diagnostics::enabled().then(|| {
+                diagnostics::RequestStats::capture(m, &entries, &root.message, &request, compact)
+            });
             let anchor = (!compact).then(|| context::anchor(&request));
             let at = now();
             let mut answer = model::Answer::default();
@@ -1579,8 +1811,11 @@ impl Engine {
             update(&answer);
             let result = tokio::select! {
                 _=cancel.cancelled()=>Err(anyhow::anyhow!("cancelled")),
-                result = model::complete(&self.providers, m, request, &mut answer, meter, update,model::Origin::Chat { id, primary, personal: s.personal, compact }) => result,
+                result = model::complete(&self.providers, m, request, &mut answer, meter, update,model::Origin::Chat { id, primary, personal: s.personal, compact, stats:stats.as_ref() }) => result,
             };
+            if cfg.harness.budget.reported_tokens != 0 {
+                self.lock().token_notice(id)?;
+            }
             if result.is_err() {
                 update(&answer);
             }
@@ -1600,6 +1835,11 @@ impl Engine {
                 answer.usage["route"] = m.capabilities.route.clone().into();
             }
             let calls = answer.calls_in_order();
+            ensure!(
+                !compact || calls.is_empty(),
+                "Unexpected tool during summary"
+            );
+            gate.approve(self, id, &calls, cancel).await?;
             let mut entry = answer.draft(&m.name, compact, at);
             if !answer.actual_model.is_empty() {
                 entry.data["reported_model"] = json!(answer.actual_model);
@@ -1627,6 +1867,7 @@ impl Engine {
                     r.live = Live::default();
                 }
             }
+            gate.first = last_call + 1 - calls.len() as i64;
             if compact && !manual {
                 summaries += 1;
 
@@ -1651,6 +1892,8 @@ impl Engine {
                         "cancelled"
                     );
                     let _timer = meter.tool();
+                    gate.check(&st.config, &st.runs[id].token, node, remaining[0])?;
+                    budget::tool(&remaining[0].name, &remaining[0].arguments)?;
                     complete &= st.store.emit_chat(id, remaining[0], node)?;
                     st.rev += 1;
                     remaining = &remaining[1..];
@@ -1666,7 +1909,7 @@ impl Engine {
                 let (batch, rest) = remaining.split_at(count);
                 let jobs = batch.iter().enumerate().map(|(i, call)| {
                     let node = last_call + 1 - (remaining.len() - i) as i64;
-                    self.run_tool(&s, &cfg, m, call, node, cancel)
+                    self.run_tool(&s, &gate, m, call, node, cancel)
                 });
                 for result in futures_util::future::join_all(jobs).await {
                     result?;
@@ -1708,7 +1951,6 @@ impl Engine {
             ensure!(!cancel.is_cancelled(), "cancelled");
             let run = st.runs.get_mut(id).context("not running")?;
             run.live.action = ask::WAITING.into();
-            run.meter.pause();
             run.live.question = Some(node);
             run.live.tools.insert(call.id.clone(), String::new());
             run.waiting = Some(Waiting {
@@ -1717,6 +1959,10 @@ impl Engine {
                 setup_ms: setup.elapsed().as_millis() as u64,
                 resume,
             });
+            run.refresh_activity();
+            if run.policy.budget.enabled() {
+                st.budget_checkpoint(id)?;
+            }
             st.rev += 1;
         }
         tokio::select! {
@@ -1736,7 +1982,7 @@ impl Engine {
     async fn run_tool(
         &self,
         s: &Session,
-        cfg: &Config,
+        gate: &permission::Batch<'_>,
         m: &Model,
         call: &model::Call,
         node: i64,
@@ -1745,6 +1991,11 @@ impl Engine {
         let id = s.id.as_str();
         ensure!(!cancel.is_cancelled(), "cancelled");
         let timer = self.lock().runs[id].meter.tool();
+        let cfg = gate.cfg;
+        let allowed = {
+            let st = self.lock();
+            gate.check(&st.config, &st.runs[id].token, node, call)
+        };
         let start = std::time::Instant::now();
         let mut images = vec![];
         let mut file_kind = None;
@@ -1752,9 +2003,28 @@ impl Engine {
             file_kind = kind;
             text
         };
-        let result = if call.name == "ask_user" {
+        let denied = allowed.is_err();
+        if !denied {
+            budget::tool(&call.name, &call.arguments)?;
+        }
+        if diagnostics::enabled() {
+            let shadow = matches!(cfg.harness.mode, tools::policy::Mode::Observe)
+                && allowed
+                    .as_ref()
+                    .is_ok_and(|e| !tools::policy::Harness::read_only(*e));
+            if denied || shadow {
+                self.lock().runs[id]
+                    .meter
+                    .mark(diagnostics::Mark::Policy { denied });
+            }
+        }
+        let mut operation = None;
+        let result = if let Err(e) = allowed {
+            Err(e)
+        } else if call.name == "ask_user" {
             match ask::Questions::parse(&call.arguments) {
                 Ok(questions) => {
+                    drop(timer);
                     return self
                         .wait_for_answer(id, node, call, questions, cancel)
                         .await;
@@ -1763,7 +2033,50 @@ impl Engine {
             }
         } else {
             let progress = self.progress(id, &call.name, Some(&call.id));
-            match serde_json::from_str::<Value>(&call.arguments) {
+            let parsed = (|| -> Result<Value> {
+                let mut args: Value = serde_json::from_str(&call.arguments)?;
+                ensure!(args.is_object(), "Expected tool arguments");
+                if cfg.harness.strict()
+                    && matches!(call.name.as_str(), "read" | "write" | "edit" | "search")
+                {
+                    ensure!(
+                        call.name != "read" || args.get("query").is_none(),
+                        "Use workspace search"
+                    );
+                    let file = args["path"]
+                        .as_str()
+                        .or_else(|| (call.name == "search").then_some("."))
+                        .context("Missing path")?;
+                    args["path"] = json!(tools::policy::checked_path(
+                        &tools::cwd(s),
+                        file,
+                        call.name == "write"
+                    )?);
+                }
+                Ok(args)
+            })();
+            if parsed.is_ok()
+                && let Some(kind) = OpKind::tool(allowed?, &call.name)
+            {
+                let mut st = self.lock();
+                gate.check(&st.config, &st.runs[id].token, node, call)?;
+                ensure!(!cancel.is_cancelled(), "cancelled");
+                operation = Some(st.store.begin_operation(id, kind, Some(node), false)?);
+            }
+            match parsed {
+                Ok(args) if call.name == "search" && cfg.harness.strict() => {
+                    let root = tools::cwd(s);
+                    let cancel = cancel.clone();
+                    tokio::task::spawn_blocking(move || {
+                        subagents::search_workspace(
+                            &root.canonicalize()?,
+                            PathBuf::from(args["path"].as_str().context("Missing path")?),
+                            args["query"].as_str().context("Missing query")?,
+                            &cancel,
+                        )
+                    })
+                    .await?
+                }
                 Ok(args) if subagent::is_tool(&call.name) => {
                     self.child_tool(s, node, &call.name, args, cancel).await
                 }
@@ -1771,10 +2084,22 @@ impl Engine {
                     let token = self.lock().runs[id].token.clone();
                     self.peer(&token, &call.name, args).await.map(|r| r.text)
                 }
-                Ok(args) if s.personal && call.name == "read_evidence" && continuity::main(id) => {
+                Ok(args)
+                    if call.name == "read_evidence"
+                        && ((s.personal && continuity::main(id))
+                            || continuity::project_evidence(cfg, s.personal)) =>
+                {
                     let node = args["node"].as_i64().unwrap_or(0);
                     self.lock().store.evidence(id, node).and_then(|e| {
-                        continuity::evidence(e, args["offset"].as_u64().unwrap_or_default())
+                        ensure!(
+                            s.personal || continuity::project_text(&e),
+                            "Expected a successful text read"
+                        );
+                        let offset = match args.get("offset") {
+                            Some(v) if !s.personal => v.as_u64().context("Invalid offset")?,
+                            _ => args["offset"].as_u64().unwrap_or_default(),
+                        };
+                        continuity::evidence(e, offset)
                     })
                 }
                 Ok(args) if matches!(call.name.as_str(), "web_search" | "web_fetch") => {
@@ -1801,12 +2126,15 @@ impl Engine {
                 Ok(args) => tools::execute(cfg, s, &call.name, args, cancel, progress)
                     .await
                     .map(&mut receipt),
-                Err(e) => Err(e.into()),
+                Err(e) => Err(e),
             }
         };
         drop(timer);
         let failed = result.is_err();
-        let text = result.unwrap_or_else(|e| format!("Error: {e:#}"));
+        let mut text = result.unwrap_or_else(|e| format!("Error: {e:#}"));
+        if !denied && budget::outcome(call, &text) {
+            text.push_str("\n[Repeat limit reached. Review this result before requesting the same operation.]");
+        }
         let mut st = self.lock();
         st.rev += 1;
         let mut data = json!({
@@ -1816,7 +2144,20 @@ impl Engine {
         if let Some(kind) = file_kind {
             data["file_kind"] = json!(kind)
         }
-        st.store.push(id, "tool", &text, data)?;
+        if denied {
+            data["policy_denied"] = true.into();
+        }
+        st.store.append_receipt(
+            id,
+            Entry {
+                kind: "tool".into(),
+                text,
+                data,
+                at: now(),
+                ..Default::default()
+            },
+            operation.map(|op| op.receipt(failed)),
+        )?;
         if let Some(r) = st.runs.get_mut(id) {
             r.live.tools.remove(&call.id);
             r.changes.tools.remove(&call.id);

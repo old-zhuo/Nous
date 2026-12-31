@@ -78,15 +78,16 @@ pub(crate) fn definitions() -> Vec<Value> {
         tool(
             "spawn_agent",
             concat!(
-                "Start a temporary local Cell agent asynchronously. Supply a short display title in description and the full assignment in task. ",
-                "Handle simple tasks yourself. Delegate distinct parallel work or context-heavy research, never duplicate it. Give workers disjoint file ownership. Explorer is read-only; worker implements; default solves general tasks. ",
-                "On retry reuse the key and identical arguments. By default only task is shared. Fork adds recent public conversation text (Personal: current user input only); omit it for sensitive work. ",
-                "You integrate, verify and deliver; recover from individual failures. Uncollected results arrive automatically before your turn ends."
+                "Start a temporary local Cell agent asynchronously for distinct parallel work or isolated research. ",
+                "Keep simple tasks. Explorer reads only. Give workers disjoint files. Default handles general tasks. ",
+                "Retry with identical key and arguments. Only task is shared unless you fork recent public text (Personal shares current input only). Never fork sensitive work. ",
+                "Integrate, verify and handle failures. Uncollected results arrive before turn end."
             ),
             json!({
                 "role": {"enum": ["default", "explorer", "worker"], "type": "string"},
+                "write_paths":{"type":"array","items":text,"description":"Worker only. Exact relative files, no shell."},
                 "description": tools::purpose_schema(),
-                "task": {"type": "string", "minLength": 1, "description": "Full, self-contained assignment for the child: include the goal, scope, necessary context, constraints and expected deliverable. It can be multiline; do not shorten it to fit the display title."},
+                "task": {"type": "string", "minLength": 1, "description": "Full assignment with goal, scope, context, constraints and deliverable. Use description for the short title."},
                 "key": text, "model": text, "reasoning_effort": text, "fork_context": {"type": "boolean"}
             }),
             vec!["task"],

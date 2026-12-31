@@ -5,7 +5,7 @@ use crate::agent_packages as packages;
 use std::{path::Path, time::Duration};
 use tokio::time::sleep;
 const IDS: [&str; 3] = ["codex", "claude", "pi"];
-#[derive(Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub(super) struct Config {
     pub preference: String,
@@ -30,6 +30,11 @@ fn executable(id: &str) -> String {
     )
 }
 impl Config {
+    pub(super) fn same_source(&self, other: &Self) -> bool {
+        self.current == other.current
+            && self.preference == other.preference
+            && self.custom == other.custom
+    }
     pub fn read(id: &str) -> Result<Self> {
         let file = root(id).join("state.json");
         let mut cfg: Self = match fs::read(file) {
@@ -164,6 +169,9 @@ impl Engine {
         tokio::spawn(async move {
             loop {
                 for id in IDS {
+                    if !e.lock().config.harness.native() {
+                        break;
+                    }
                     if let Ok(config) = Config::read(id)
                         && now().saturating_sub(config.checked) >= 86_400_000
                         && (!config.current.is_empty() || e.lock().registry.installed(id))
@@ -173,6 +181,7 @@ impl Engine {
                         let host = e.clone();
                         tokio::spawn(async move {
                             if let Ok(latest) = packages::latest(id).await
+                                && host.lock().config.harness.native()
                                 && stable(&latest)
                             {
                                 let _ = host.start_agent(id.into(), "scheduled".into(), latest);
@@ -266,14 +275,10 @@ impl Engine {
             }
             _ => anyhow::bail!("Unknown action"),
         }
-        let switch = cfg.current != before.current
-            || cfg.preference != before.preference
-            || cfg.custom != before.custom;
-        if !switch {
+        if cfg.same_source(&before) {
             cfg.save(id)?;
             let mut st = self.lock();
             st.registry.update_config(id, cfg);
-            st.agent_epoch += 1;
             return Ok(());
         }
         self.agent_progress(id, "Waiting for idle…");
@@ -291,7 +296,6 @@ impl Engine {
                         return Err(err);
                     }
                     st.registry.reload(id)?;
-                    st.agent_epoch += 1;
                     st.rev += 1;
                     break;
                 }
@@ -299,12 +303,7 @@ impl Engine {
             tokio::select! {_=self.shutdown.cancelled()=>anyhow::bail!("Host stopping"),_=sleep(Duration::from_millis(500))=>{}}
         }
         self.agent_progress(id, "Verifying…");
-        let d = runtime::Registry::refresh(id).await?;
-        {
-            let mut st = self.lock();
-            st.registry.replace(d);
-            st.agent_epoch += 1;
-        }
+        self.refresh_agent(id).await?;
         for v in [&before.previous, &before.current] {
             if stable(v) && v != &cfg.previous && v != &cfg.current {
                 let dir = root(id).join(v);

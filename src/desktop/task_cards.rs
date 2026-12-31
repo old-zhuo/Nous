@@ -47,6 +47,17 @@ pub(in crate::view) fn task_status(state: &str, p: &Ink) -> (&'static str, Hsla)
         _ => ("Result unknown", p.foreground.muted),
     }
 }
+fn receipt_status(task: &Task, p: &Ink) -> (&'static str, Hsla) {
+    match task.verification_status() {
+        "pending" => ("Delivered · pending check", p.status.warning),
+        "passed" => ("Verification passed", p.status.success),
+        "failed" => ("Delivered · check failed", p.status.error),
+        _ if task.delivery_status() == "delivered" => {
+            ("Delivered · no check evidence", p.foreground.secondary)
+        }
+        _ => task_status(&task.state, p),
+    }
+}
 
 impl Desk {
     // Navigation always comes from a local receipt and a known destination;
@@ -69,7 +80,13 @@ impl Desk {
         let (icon, color, prefix, description) = if let Some((state, text)) = result {
             let (status, color) = task_status(state, p);
             if state == "idle" {
-                (I::CircleCheck, p.status.success, "", single_line(text))
+                let (label, color) = receipt_status(task, p);
+                let icon = if task.verification_status() == "passed" {
+                    I::CircleCheck
+                } else {
+                    I::CircleAlert
+                };
+                (icon, color, tr(label), single_line(text))
             } else {
                 (I::CircleAlert, color, tr(status), single_line(text))
             }
@@ -128,7 +145,7 @@ impl Desk {
         let (state, color) = if task.follow_up_blocked {
             ("Follow-up blocked", p.status.warning)
         } else {
-            task_status(&task.state, p)
+            receipt_status(task, p)
         };
         let id = format!("task-{}", task.id);
         let card = if let Some(n) = target {
@@ -210,6 +227,36 @@ impl Desk {
             .line_height(px(19.))
             .child(heading)
             .child(workspace)
+            .when(!task.acceptance.is_empty(), |d| {
+                d.child(
+                    label(
+                        format!(
+                            "{} · {}",
+                            tr("Acceptance criteria"),
+                            single_line(&task.acceptance)
+                        ),
+                        p.foreground.secondary,
+                    )
+                    .w_full()
+                    .truncate(),
+                )
+            })
+            .when_some(task.verification.as_ref(), |d, check| {
+                d.child(
+                    label(
+                        format!(
+                            "Shell #{} → #{} · {} {}",
+                            check.command_node,
+                            check.output_node,
+                            tr("Exit code"),
+                            check.exit_code
+                        ),
+                        color,
+                    )
+                    .w_full()
+                    .truncate(),
+                )
+            })
             .when(!task.result.is_empty(), |d| {
                 d.child(
                     label(

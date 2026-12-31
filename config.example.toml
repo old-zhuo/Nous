@@ -9,6 +9,22 @@
 # project_roots = ["/home/alice/src"]
 # default_project_directory = "/home/alice/src"
 
+# Optional Host policy. Omit this section to observe current behavior.
+# [harness]
+# mode = "workspace_edit" # observe | read_only | workspace_edit | trusted
+# deny = []
+# confirm_changes = true
+# native_idle_seconds = 1800 # 0 disables. Only counts time waiting for a native protocol frame.
+# [harness.budget]
+# model_rounds = 12
+# attempts = 16
+# tool_calls = 30
+# active_ms = 300000 # Count concurrent work once. Pause only when waiting on the user with no child running.
+# children = 3
+# repeats = 3
+# reported_tokens = 0 # 0 disables warnings and limit. Warn at 80%, check before the next request.
+# Limits are shared with children and exclude native agents and peer delegation.
+
 [[models]]
 name = "DeepSeek"
 id = "deepseek-flash"

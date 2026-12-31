@@ -4,9 +4,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{fs, path::PathBuf};
 
+mod artifacts;
 pub mod ask;
 pub mod attachments;
 mod auth;
+mod budget;
 #[cfg(test)]
 mod build_id;
 pub use auth::quota;
@@ -15,6 +17,8 @@ pub use chat::chat_messages;
 mod context;
 pub mod continuity;
 pub mod delegation;
+mod diagnostics;
+pub use diagnostics::inspect;
 pub mod history;
 pub mod i18n;
 pub mod peer;
@@ -32,12 +36,14 @@ mod live_sync;
 pub use live_sync::{LivePatch, StreamCursor};
 pub mod metrics;
 mod model;
+mod owned_process;
 mod skills;
 mod store;
 mod tools;
 
 /// Maximum Unicode characters in a generated tool activity label.
 pub const ACTIVITY_LABEL_LIMIT: usize = 32;
+pub use tools::catalog::tool_catalog;
 pub use tools::file_path;
 pub mod transport;
 
@@ -68,8 +74,32 @@ pub struct AgentInfo {
     pub path: String,
     pub version: String,
     pub features: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<RuntimeInfo>,
     pub routes: Vec<String>,
     pub status: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RuntimeInfo {
+    pub installed: bool,
+    pub protocol: String,
+    pub catalog_ready: bool,
+    pub authentication: String,
+    pub availability: String,
+    pub capabilities: std::collections::BTreeMap<String, RuntimeCapability>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RuntimeCapability {
+    pub support: Support,
+    pub reason: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Support {
+    Supported,
+    Limited,
+    Unknown,
+    Unsupported,
 }
 impl Session {
     pub(crate) fn upgrade_idle(&self) -> bool {
@@ -176,6 +206,8 @@ pub struct Extension {
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub harness: tools::policy::Harness,
     #[serde(default)]
     pub full_project_access: bool,
     #[serde(default)]
@@ -511,6 +543,17 @@ pub struct GitVersion {
     pub dirty: bool,
 }
 
+/// Evidence points at an operator command and its actual exit on the target.
+/// The command line and its output stay in the target journal.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TaskCheck {
+    pub artifact_digest: String,
+    pub command_node: i64,
+    pub output_node: i64,
+    pub exit_code: i32,
+    pub checked_at: i64,
+}
+
 /// A delegation is an observation of one uninterrupted span of work, not a
 /// relationship between executors. The origin journal owns the subscription.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -545,8 +588,52 @@ pub struct Task {
     pub depth: u8,
     pub signature: String,
     pub endpoint: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub artifact_digest: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub acceptance: String,
+    #[serde(skip_serializing_if = "zero_node")]
+    pub delivery_head: i64,
+    #[serde(skip_serializing_if = "zero_node")]
+    pub delivery_branch: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<TaskCheck>,
+}
+fn zero_node(n: &i64) -> bool {
+    *n == 0
 }
 impl Task {
+    pub fn delivery_status(&self) -> &'static str {
+        match self.state.as_str() {
+            "idle" if self.node > 0 => "delivered",
+            "idle" => "no_result",
+            "unknown" | "offline" => "unknown",
+            _ if self.finished() => "not_delivered",
+            _ => "in_progress",
+        }
+    }
+    pub fn verification_status(&self) -> &'static str {
+        if self.delivery_status() != "delivered"
+            || self.delivery_head < self.node
+            || self.artifact_digest.is_empty()
+        {
+            return "unavailable";
+        }
+        match self.verification.as_ref() {
+            None => "pending",
+            Some(v)
+                if v.command_node <= self.delivery_head
+                    || v.output_node <= v.command_node
+                    || v.artifact_digest != self.artifact_digest =>
+            {
+                "unavailable"
+            }
+            Some(v) if v.exit_code == 0 => "passed",
+            Some(_) => "failed",
+        }
+    }
     pub fn finished(&self) -> bool {
         matches!(
             self.state.as_str(),
@@ -863,6 +950,8 @@ impl Request {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reply {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agent_catalog: Vec<AgentInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<Box<StreamCursor>>,
     #[serde(skip_serializing_if = "Option::is_none")]

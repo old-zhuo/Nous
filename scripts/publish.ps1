@@ -1,7 +1,7 @@
 #Requires -Version 7.4
-# Run after scripts/package.ps1 -BuildLinux. Without -Publish only check local files.
+# Run after scripts/package.ps1. Use -WindowsOnly when no Linux build was requested.
 [CmdletBinding()]
-param([switch]$Publish)
+param([switch]$Publish, [switch]$WindowsOnly, [string]$TargetDir = 'target')
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Push-Location (Resolve-Path "$PSScriptRoot/..")
@@ -17,9 +17,11 @@ try {
     }
     $tag = "v$($manifest.version)"
     if ($tag -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Only stable vX.Y.Z tags are supported' }
-    $dist = "target/dist/$tag"
-    $names = @('nous-windows-x64-setup.exe','nous-windows-x64.zip',
-               'nous-linux-x86_64-musl.tar.gz','nous-linux-aarch64-musl.tar.gz')
+    $dist = Join-Path $TargetDir "dist/$tag"
+    $names = @('nous-windows-x64-setup.exe','nous-windows-x64.zip')
+    if (!$WindowsOnly) {
+        $names += 'nous-linux-x86_64-musl.tar.gz','nous-linux-aarch64-musl.tar.gz'
+    }
     $sums = @(Get-Content -LiteralPath "$dist/SHA256SUMS")
     if ($sums.Count -ne $names.Count) { throw 'Unexpected checksum list' }
     $hashes = @{}
@@ -33,7 +35,7 @@ try {
     if ("v$product" -cne $tag) { throw 'Setup version mismatch' }
     python tests/verify_packages.py --dist $dist
     if ($LASTEXITCODE) { throw 'Package layout or offline session check failed' }
-    Write-Output "$repo $tag - four packages verified"
+    Write-Output "$repo $tag - $($names.Count) packages verified"
     if (!$Publish) { return }
 
     $head = git rev-parse HEAD

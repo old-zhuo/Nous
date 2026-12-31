@@ -11,6 +11,7 @@ use std::{
 };
 use tokio::sync::Notify;
 mod child;
+pub(super) use child::search_workspace;
 mod journal;
 pub(super) use journal::Archive;
 
@@ -82,8 +83,24 @@ impl Job {
         v
     }
 }
+impl Run {
+    // All four transitions (ask, answer, spawn, retirement) are serialized by
+    // the Host lock. Job::running includes cancellation until the task exits.
+    pub(super) fn refresh_activity(&self) {
+        let running = self.children.jobs.values().filter(|j| j.running()).count();
+        let waiting = self.waiting.is_some();
+        self.budget.activity(waiting, running);
+        if waiting && running == 0 {
+            self.meter.pause();
+        } else {
+            self.meter.resume();
+        }
+    }
+}
 #[derive(Clone)]
 struct Context {
+    write_paths: Option<Vec<String>>,
+    policy: tools::policy::Harness,
     engine: Engine,
     parent: String,
     id: String,
@@ -189,7 +206,15 @@ impl Context {
         if let Err(e) = journal::save(&self.parent, &j.summary) {
             eprintln!("child summary: {e}");
         }
-        st.runs[&self.parent].children.changed.notify_one();
+        let run = &st.runs[&self.parent];
+        run.refresh_activity();
+        run.children.changed.notify_one();
+        if run.waiting.is_some()
+            && run.policy.budget.enabled()
+            && let Err(e) = st.budget_checkpoint(&self.parent)
+        {
+            eprintln!("child activity checkpoint: {e}");
+        }
         st.rev += 1;
     }
 }
@@ -249,6 +274,7 @@ fn fork_text(entries: Vec<Entry>, personal: bool) -> Vec<Entry> {
 #[serde(deny_unknown_fields)]
 struct Spawn {
     role: Option<String>,
+    write_paths: Option<Vec<String>>,
     task: String,
     description: Option<String>,
     model: Option<String>,
@@ -264,6 +290,18 @@ impl Engine {
         let signature = context::fingerprint(&args.to_string());
         let a: Spawn = serde_json::from_value(args)?;
         let role = a.role.unwrap_or_else(|| "default".into());
+        if let Some(paths) = &a.write_paths {
+            ensure!(
+                role == "worker"
+                    && !paths.is_empty()
+                    && paths.len() <= 64
+                    && paths.iter().all(|p| !p.is_empty()
+                        && p.len() <= 1024
+                        && !p.contains(['\\', ':', '\0'])
+                        && p.split('/').all(|part| !matches!(part, "" | "." | ".."))),
+                "Use exact workspace-relative write_paths for a worker"
+            );
+        }
         ensure!(
             matches!(role.as_str(), "default" | "explorer" | "worker"),
             "Unknown role"
@@ -307,6 +345,10 @@ impl Engine {
             "Settings changed; reload"
         );
         let run = st.runs.get(&s.id).context("No active parent")?;
+        ensure!(
+            run.policy == st.config.harness,
+            "Policy changed before delegation"
+        );
         ensure!(!run.cancel.is_cancelled(), "cancelled");
         let jobs = &run.children.jobs;
         if let Some(j) = jobs.values().find(|j| j.key == key) {
@@ -327,6 +369,8 @@ impl Engine {
                 < subagent::settings::MAX_LIMIT,
             "Host sub-agent concurrency limit reached"
         );
+        let budget = run.budget.clone();
+        budget.child()?;
         let id = uuid::Uuid::new_v4().simple().to_string();
         let cancel = run.cancel.child_token();
         let description = subagent::title(
@@ -363,8 +407,11 @@ impl Engine {
                 result: String::new(),
             },
         );
+        st.runs[&s.id].refresh_activity();
         st.rev += 1;
         let ctx = Context {
+            write_paths: a.write_paths,
+            policy: st.config.harness.clone(),
             engine: self.clone(),
             parent: s.id.clone(),
             id: id.clone(),
@@ -372,14 +419,17 @@ impl Engine {
         };
         let session = s.clone();
         tokio::spawn(async move {
-            let outcome = std::panic::AssertUnwindSafe(child::run(
-                &ctx.engine,
-                &ctx,
-                session,
-                model,
-                &role,
-                &a.task,
-                fork,
+            let outcome = std::panic::AssertUnwindSafe(OWNER.scope(
+                (ctx.engine.clone(), ctx.parent.clone()),
+                budget.scope(child::run(
+                    &ctx.engine,
+                    &ctx,
+                    session,
+                    model,
+                    &role,
+                    &a.task,
+                    fork,
+                )),
             ))
             .catch_unwind()
             .await

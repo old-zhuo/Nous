@@ -12,11 +12,20 @@ pub(super) struct Tracking {
 }
 
 impl Tracking {
-    fn finish(&mut self, state: &str, git: Option<&GitVersion>) {
+    fn finish(
+        &mut self,
+        state: &str,
+        git: Option<&GitVersion>,
+        session: &Session,
+        stamps: &artifacts::Stamps,
+    ) {
         for key in self.active.drain(..) {
             let task = self.incoming.get_mut(&key).unwrap();
             task.state = state.into();
             task.delivery = git.cloned();
+            task.artifact_digest = stamps.get(&key).cloned().unwrap_or_default();
+            task.delivery_head = session.head;
+            task.delivery_branch = session.branch;
         }
     }
     pub(super) fn apply(
@@ -24,6 +33,7 @@ impl Tracking {
         event: &Event,
         s: &Session,
         queue: &[(Pending, Vec<String>)],
+        stamps: &artifacts::Stamps,
     ) -> Result<()> {
         match event {
             Event::Task(t) => {
@@ -44,6 +54,10 @@ impl Tracking {
                         id.clone(),
                         Task {
                             id,
+                            source: v["from"].as_str().unwrap_or_default().into(),
+                            artifacts: serde_json::from_value(v["artifacts"].clone())
+                                .unwrap_or_default(),
+                            signature: v["intent"].as_str().unwrap_or_default().into(),
                             state: "queued".into(),
                             base: serde_json::from_value(v["base"].clone())?,
                             ..Task::default()
@@ -112,17 +126,61 @@ impl Tracking {
                     }
                 }
                 if *interrupted {
-                    self.finish("interrupted", None);
+                    self.finish("interrupted", None, s, stamps);
                 }
             }
-            Event::State(state) if state != "running" => self.finish(state, None),
-            Event::Delivery { state, git } => self.finish(state, Some(git)),
+            Event::State(state) if state != "running" => self.finish(state, None, s, stamps),
+            Event::Delivery { state, git } => self.finish(state, Some(git), s, stamps),
             _ => {}
         }
         Ok(())
     }
 }
 impl Store {
+    pub(crate) fn shell_evidence(&self, id: &str, task: &Task, output: i64) -> Result<TaskCheck> {
+        let head = task.delivery_head;
+        let l = self.log(id)?;
+        l.cleared()?;
+        ensure!(
+            head > 0 && output > head && l.session.head == output,
+            "Expected a post-delivery check"
+        );
+        let entry = l.preview(output)?;
+        ensure!(
+            !task.artifact_digest.is_empty()
+                && entry.data["checked_deliveries"][&task.id] == task.artifact_digest,
+            "Shell did not check this delivery or the files changed"
+        );
+        let code = entry.data["shell_exit"]
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .context("Missing Shell exit code")?;
+        ensure!(
+            (code == 0 && entry.kind == "output") || (code != 0 && entry.kind == "error"),
+            "Invalid Shell result"
+        );
+        // Retrying checks is allowed, but a new user/peer/model turn changes the subject.
+        let mut cursor = output;
+        while cursor != head {
+            ensure!(
+                cursor > head && matches!(l.node(cursor).kind.as_str(), "output" | "error"),
+                "Work continued after delivery"
+            );
+            let cmd = l.node(cursor).parent;
+            ensure!(
+                cmd > head && l.node(cmd).kind == "command",
+                "Expected an operator Shell command"
+            );
+            cursor = l.node(cmd).parent;
+        }
+        Ok(TaskCheck {
+            artifact_digest: task.artifact_digest.clone(),
+            command_node: entry.parent,
+            output_node: output,
+            exit_code: code,
+            checked_at: entry.at,
+        })
+    }
     pub(crate) fn activity(&self, window: Option<(i64, i64)>) -> HashMap<String, i64> {
         let Some((start, end)) = window else {
             return HashMap::new();
@@ -224,19 +282,16 @@ impl Store {
     pub(crate) fn receipt(&self, id: &str, key: &str) -> Option<Task> {
         self.logs.get(id)?.tracking.incoming.get(key).cloned()
     }
-    pub(crate) fn observe(&mut self, id: &str, key: &str, base: Option<GitVersion>) -> Result<()> {
+    pub(crate) fn observe(&mut self, id: &str, mut t: Task) -> Result<()> {
         let l = self.writer(id)?;
-        if l.tracking.incoming.contains_key(key) {
+        if l.tracking.incoming.contains_key(&t.id) {
             return Ok(());
         }
-        let mut t = Task {
-            id: key.into(),
-            state: l.session.state.clone(),
-            base,
-            ..Task::default()
-        };
+        t.state = l.session.state.clone();
         if t.finished() {
             t.delivery = t.base.clone();
+            t.delivery_head = l.session.head;
+            t.delivery_branch = l.session.branch;
         }
         if let Some(node) = l.path_to(l.session.head, 0).into_iter().rev().find(|&n| {
             matches!(l.node(n).kind.as_str(), "assistant" | "error" | "output")
@@ -252,16 +307,61 @@ impl Store {
             .get(id)
             .is_some_and(|l| !l.tracking.active.is_empty())
     }
-    pub(crate) fn finish(&mut self, id: &str, state: &str, git: Option<GitVersion>) -> Result<()> {
-        if let Some(git) = git
-            && self.tracking(id)
-        {
-            self.writer(id)?.commit(Event::Delivery {
+    pub(crate) fn active_files(&self, id: &str) -> Option<artifacts::Scopes> {
+        let l = self.logs.get(id)?;
+        self.tracking(id).then(|| {
+            l.tracking
+                .active
+                .iter()
+                .filter_map(|k| l.tracking.incoming.get(k))
+                .filter(|t| !t.artifacts.is_empty())
+                .map(|t| (t.id.clone(), t.artifacts.clone()))
+                .collect()
+        })
+    }
+    pub(crate) fn check_files(&self, id: &str) -> Result<artifacts::Scopes> {
+        let l = self.log(id)?;
+        let mut cursor = l.session.head;
+        if cursor == 0 || l.node(cursor).kind != "command" {
+            return Ok(Default::default());
+        }
+        cursor = l.node(cursor).parent;
+        let mut heads = std::collections::BTreeSet::new();
+        while cursor > 0 {
+            heads.insert(cursor);
+            let output = l.node(cursor);
+            if !matches!(output.kind.as_str(), "output" | "error")
+                || output.parent <= 0
+                || l.node(output.parent).kind != "command"
+            {
+                break;
+            }
+            cursor = l.node(output.parent).parent;
+        }
+        Ok(l.tracking
+            .incoming
+            .values()
+            .filter(|t| {
+                t.delivery_branch == l.session.branch
+                    && heads.contains(&t.delivery_head)
+                    && !t.artifact_digest.is_empty()
+            })
+            .map(|t| (t.id.clone(), t.artifacts.clone()))
+            .collect())
+    }
+    pub(crate) fn finish(
+        &mut self,
+        id: &str,
+        state: &str,
+        delivery: artifacts::Delivery,
+    ) -> Result<()> {
+        let event = match delivery.git {
+            Some(git) if self.tracking(id) => Event::Delivery {
                 state: state.into(),
                 git,
-            })
-        } else {
-            self.state(id, state)
-        }
+            },
+            _ => Event::State(state.into()),
+        };
+        self.writer(id)?.commit_record(event, None, delivery.stamps)
     }
 }

@@ -29,7 +29,7 @@ pub struct Attachment {
 }
 
 #[cfg(windows)]
-fn identity(f: &File) -> Result<String> {
+pub(crate) fn identity(f: &File) -> Result<String> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::*;
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
@@ -57,7 +57,7 @@ fn identity(f: &File) -> Result<String> {
     ))
 }
 #[cfg(unix)]
-fn identity(f: &File) -> Result<String> {
+pub(crate) fn identity(f: &File) -> Result<String> {
     use std::os::unix::fs::MetadataExt;
     let m = f.metadata()?;
     Ok(format!(

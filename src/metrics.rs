@@ -216,6 +216,7 @@ impl Stream {
 
 #[derive(Default)]
 struct Clock {
+    marks: Vec<crate::diagnostics::Mark>,
     totals: SessionMetrics,
     active: Option<Instant>,
     model: Option<(Instant, Stream)>,
@@ -256,6 +257,12 @@ impl Clock {
 #[derive(Default, Clone)]
 pub(crate) struct Meter(Arc<Mutex<Clock>>);
 impl Meter {
+    pub(crate) fn mark(&self, mark: crate::diagnostics::Mark) {
+        self.lock().marks.push(mark);
+    }
+    pub(crate) fn drain_marks(&self) -> Vec<crate::diagnostics::Mark> {
+        std::mem::take(&mut self.lock().marks)
+    }
     fn lock(&self) -> MutexGuard<'_, Clock> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -298,6 +305,7 @@ impl Meter {
         self.lock().model = Some((Instant::now(), Stream::default()));
         Attempt {
             meter: self,
+            request: None,
             probe,
             row: None,
         }
@@ -318,6 +326,7 @@ impl Drop for Tool {
 // Drop runs even when select! cancels a send or an unfinished stream.
 pub(crate) struct Attempt<'a> {
     meter: &'a Meter,
+    pub request: Option<crate::diagnostics::RequestStats>,
     pub probe: Option<Probe>,
     pub row: Option<UsageRow>,
 }
@@ -336,8 +345,22 @@ impl Drop for Attempt<'_> {
     fn drop(&mut self) {
         let mut c = self.meter.lock();
         let (start, stream) = c.model.take().unwrap();
+        let report = stream.report;
+        crate::budget::report(
+            report.total,
+            report.input,
+            report.output,
+            report.cached,
+            start.elapsed(),
+        );
         c.totals.model_us += micros(start, Instant::now());
         stream.include(&mut c.totals, start, true);
+        if let Some(mut stats) = self.request.take() {
+            stats.reported_input = stream.report.input;
+            stats.reported_output = stream.report.output;
+            c.marks
+                .push(crate::diagnostics::Mark::Request(Box::new(stats)));
+        }
         drop(c);
         let prefix = self
             .probe

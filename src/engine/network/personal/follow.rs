@@ -12,7 +12,10 @@ fn wake_condition(args: &Value) -> Result<&str> {
         None => "none",
     };
     ensure!(
-        matches!(wake, "none" | "success" | "failure" | "done" | "all"),
+        matches!(
+            wake,
+            "none" | "success" | "failure" | "done" | "all" | "verified" | "checked"
+        ),
         "Invalid wake condition"
     );
     Ok(wake)
@@ -47,6 +50,8 @@ fn ready<'a>(tasks: impl Iterator<Item = &'a Task>) -> Vec<&'a Task> {
                 "success" => t.state == "idle",
                 "failure" => matches!(t.state.as_str(), "failed" | "interrupted"),
                 "done" => true,
+                "verified" => t.verification_status() == "passed",
+                "checked" => matches!(t.verification_status(), "passed" | "failed"),
                 _ => false,
             }
         {
@@ -86,6 +91,17 @@ fn blocked(t: &Task, args: &Value, input: i64) -> Result<Option<Task>> {
 
 impl State {
     pub(super) fn configure_follow_up(&mut self, t: &mut Task, args: &Value) -> Result<()> {
+        ensure!(
+            self.config.harness.task_verification != Some(false)
+                || (!matches!(wake_condition(args)?, "verified" | "checked")
+                    && args.get("acceptance").is_none()
+                    && args.get("artifacts").is_none()),
+            "Task verification disabled"
+        );
+        ensure!(
+            !matches!(wake_condition(args)?, "verified" | "checked") || !t.artifacts.is_empty(),
+            "Verification needs declared artifact files"
+        );
         let s = self.store.get(&t.source)?;
         if let Some(event) = blocked(t, args, s.worker.unwrap_or(t.source_node))? {
             self.store.save_task(event)?;
@@ -108,8 +124,21 @@ impl State {
         if old.finished() {
             return Ok(());
         }
+        if !offline {
+            ensure!(
+                endpoint(&self.destination(&old.host)?) == old.endpoint,
+                "Host changed during delivery"
+            );
+        }
         let mut t = old.clone();
         if let Some(r) = receipt {
+            ensure!(
+                r.id == key
+                    && r.session == t.session
+                    && (r.source.is_empty() || r.source == source)
+                    && (r.signature.is_empty() || r.signature == t.signature),
+                "Mismatched delivery receipt"
+            );
             if !r.path.is_empty() {
                 t.path = r.path;
             }
@@ -125,6 +154,12 @@ impl State {
             t.node = r.node;
             t.base = r.base;
             t.delivery = r.delivery;
+            if !r.artifact_digest.is_empty() {
+                ensure!(r.artifacts == t.artifacts, "Different artifact scope");
+            }
+            t.artifact_digest = r.artifact_digest;
+            t.delivery_head = r.delivery_head;
+            t.delivery_branch = r.delivery_branch;
             if t.finished() {
                 t.result = r.result;
             }
@@ -150,7 +185,11 @@ impl State {
         let tasks = ready(
             self.store
                 .tasks()
-                .filter(|t| t.source == source && t.branch == s.branch),
+                .filter(|t| t.source == source && t.branch == s.branch)
+                .filter(|t| {
+                    self.config.harness.task_verification != Some(false)
+                        || !matches!(t.wake.as_str(), "verified" | "checked")
+                }),
         );
         if tasks.is_empty() {
             return Ok(false);
@@ -232,7 +271,14 @@ impl Engine {
                     .store
                     .tasks()
                     .filter(|t| t.endpoint == key && !t.finished())
-                    .map(|t| (t.source.clone(), t.session.clone(), t.id.clone()))
+                    .map(|t| {
+                        (
+                            t.source.clone(),
+                            t.session.clone(),
+                            t.id.clone(),
+                            t.state.clone(),
+                        )
+                    })
                     .collect();
                 if tasks.is_empty() {
                     return;
@@ -247,7 +293,7 @@ impl Engine {
                 if conn.is_none() {
                     conn = Some(transport::Client::connect(&h).await?);
                 }
-                let pairs: Vec<_> = pending.iter().map(|(_, s, t)| (s, t)).collect();
+                let pairs: Vec<_> = pending.iter().map(|(_, s, t, _)| (s, t)).collect();
                 let r = conn
                     .as_mut()
                     .unwrap()
@@ -274,7 +320,12 @@ impl Engine {
             }
             {
                 let mut st = self.lock();
-                for (i, (source, _, id)) in pending.iter().enumerate() {
+                for (i, (source, _, id, state)) in pending.iter().enumerate() {
+                    // Never cancel or regress a task because an older poll
+                    // began before the initial receipt arrived.
+                    if !st.store.task(source, id).is_some_and(|t| t.state == *state) {
+                        continue;
+                    }
                     if let Err(e) = st.update_task(
                         source,
                         id,
@@ -293,6 +344,33 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checked_and_verified_wakes_distinguish_failed_checks() -> Result<()> {
+        let mut task = Task {
+            state: "idle".into(),
+            node: 3,
+            delivery_head: 3,
+            artifact_digest: "files".into(),
+            ..Task::default()
+        };
+        configure(&mut task, &json!({"wake":"checked"}))?;
+        assert!(ready([&task].into_iter()).is_empty());
+        task.verification = Some(TaskCheck {
+            artifact_digest: "files".into(),
+            command_node: 4,
+            output_node: 5,
+            exit_code: 2,
+            checked_at: 8,
+        });
+        assert_eq!(ready([&task].into_iter()).len(), 1);
+        configure(&mut task, &json!({"wake":"verified"}))?;
+        assert!(ready([&task].into_iter()).is_empty());
+        task.verification.as_mut().unwrap().exit_code = 0;
+        assert_eq!(ready([&task].into_iter()).len(), 1);
+        task.artifact_digest = "stale".into();
+        assert!(ready([&task].into_iter()).is_empty());
+        Ok(())
+    }
     #[test]
     fn group_waits_for_all_and_is_not_replayed() -> Result<()> {
         let mut a = Task {

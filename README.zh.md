@@ -2,15 +2,32 @@
 
 <h1 align="center">Nous</h1>
 
-<p align="center">面向编程智能体的 Agent Harness，支持本机和 SSH 远程项目。</p>
+<p align="center">一个个人智能体，管理本机和 SSH 远程主机上的项目。</p>
 
-[English](README.md) · [使用指南](docs/guide.zh.md)
+<p align="center">
+  <strong><a href="https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64-setup.exe">下载 Windows 安装版</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64.zip">便携 ZIP</a>
+  &nbsp; · &nbsp; <a href="docs/build.md#linux">Linux</a>
+  &nbsp; · &nbsp; <a href="docs/build.md#macos">macOS</a>
+  &nbsp; · &nbsp; <a href="#快速开始">快速开始</a>
+  &nbsp; · &nbsp; <a href="docs/guide.zh.md">中文使用指南</a>
+</p>
 
 通过桌面端或命令行告诉 Nous 你想完成什么。它可以使用内置编程智能体 **Cell**，也能把任务交给已安装的 **Codex、Claude Code 或 Pi**。你可以打开项目会话检查命令、代码和执行结果，然后回到原对话继续讨论。
 
 > 我刚接手订单服务。请找出导出日期格式在哪个类里设置，并列出相关单测和运行命令。先只读检查，给我文件路径和依据，不要改代码或启动服务。
 
 **[Nous 的运行机制](docs/runtime.md)**　Host 管理会话、任务队列和工具权限。Cell 负责内置的模型调用与工具执行。选择外部智能体时，Nous 通过对应协议传递任务、记录进度，并在你重新连接时恢复会话视图。
+
+## 下载与系统支持
+
+| 系统 | Nous 0.1.0 获取方式 |
+| --- | --- |
+| Windows x64 | [安装版](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64-setup.exe) 或 [便携 ZIP](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64.zip)，均包含桌面端、CLI 和 Host。已在 Windows 11 x64 验证。 |
+| Linux | [从源码构建](docs/build.md#linux)，包括 x86_64 桌面端以及 x86_64、ARM64 的 Host 和 CLI。 |
+| macOS | 在 Apple 芯片 Mac 上[从源码构建](docs/build.md#macos)。 |
+
+[版本说明](https://github.com/old-zhuo/Nous/releases/tag/v0.1.0) · [SHA-256 校验值](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/SHA256SUMS) · [English](README.md)
 
 ## 从源码启动
 
@@ -44,6 +61,7 @@ cargo run --locked --bin nous-desktop
 2. **连接模型。** 在「设置 → 模型中心 → 渠道与模型 → 连接供应商」填写本机渠道信息。只在设置内输入凭据。若已使用外部执行器，在「设置 → Agent 管理」检查对应主机上的安装。
 3. **提出第一个任务。** 在个人对话发送上方示例。项目重名时补充主机和绝对路径，核对目录访问请求。也可打开项目并点旁边的 **+** 开始独立会话。
 4. **检查依据。** 展开委派事件，查看实际读取的文件、命令输出和变更。点击左栏的 Nous 头像卡片返回个人对话。
+5. **验证交付。** 需要独立验收时，先声明交付文件，再由操作员执行可信检查并登记结果。任务卡会分别显示执行和验证状态。参见[可验证委派](docs/verification.md#m4-可验证委派)。
 
 > 请只在可信的仓库和主机工作。智能体与扩展可能直接以当前账户权限操作文件、运行命令。“只读”是给智能体的指令，强制隔离需要由操作系统提供。切换对话分支不会还原磁盘文件。
 
@@ -55,7 +73,7 @@ cargo run --locked --bin nous-desktop
 
 ## CLI
 
-Windows 安装时可选加入 PATH，便携版请在解压目录将下列 `nous` 换成 `.\bin\nous.exe`。Linux 解压对应归档后使用 `./nous`。以下自检不调用模型。在可信的项目目录运行，用 `new` 打印的会话 ID 替换 `SESSION_ID`。
+Windows 安装时可选加入 PATH，便携版请在解压目录将下列 `nous` 换成 `.\bin\nous.exe`。Linux 和 macOS 从源码构建后使用 `./target/release/nous`。以下自检不调用模型。在可信的项目目录运行，用 `new` 打印的会话 ID 替换 `SESSION_ID`。
 
 ```sh
 nous --version
@@ -78,6 +96,8 @@ nous export SESSION_ID > transcript.md
 ## SSH
 
 先用 `ssh -T -oBatchMode=yes devbox echo ok` 验证可信 SSH 别名。在「设置 → 主机与连接」添加主机。受管部署使用与桌面端匹配的 CLI。也可将对应架构的 CLI 放到目标机，在主机配置里填写 `binary` 路径并自行维护版本。不会自动复制项目仓库或本机模型凭据。[远程主机指南](docs/guide.zh.md#远程主机)
+
+0.1.0 仅提供 Windows 成品。连接 Linux 主机时，请先在目标机器[构建同版本 CLI](docs/build.md#linux)，再将 `binary` 设为该程序的绝对路径。
 
 ```sh
 nous -H devbox ls

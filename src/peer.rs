@@ -60,7 +60,8 @@ pub fn scoped(identity: Identity) -> Vec<Value> {
     discover["tasks"] = boolean.clone();
     let mut list = filters;
     list["models"] = boolean.clone();
-    let wake = json!({"type":"string","enum":["none","success","failure","done","all"]});
+    let wake = json!({"type":"string","enum":["none","success","failure","done","all","verified","checked"]});
+    let artifacts = json!({"type":"array","items":string,"description":"Exact relative files for verified/checked wake."});
     let list = vec![
         tool(
             "browse_directories",
@@ -108,14 +109,14 @@ pub fn scoped(identity: Identity) -> Vec<Value> {
         ),
         tool(
             "start_session",
-            "Delegate independently in a registered workspace. Stable key per operation. Optional wake: success, failure, done (any end), all (same group finished), default none. Decide follow-up yourself.",
-            json!({"workspace":string,"agent":string,"model":string,"tier":{"type":"string","enum":crate::delegation::TIERS},"user_override":{"type":"boolean","description":"Only for a user-specified agent/model pair; otherwise Host policy takes precedence"},"effort":{"type":"string","description":"Explicit user request only"},"message":string,"key":string,"wait":number,"title":string,"wake":wake,"group":string}),
+            "Delegate in a registered workspace. Same key queries delivery. Idle is unverified. Wake on execution or operator Shell check (verified passes, checked either verdict).",
+            json!({"workspace":string,"agent":string,"model":string,"tier":{"type":"string","enum":crate::delegation::TIERS},"user_override":{"type":"boolean","description":"Only for a user-specified agent/model pair; otherwise Host policy takes precedence"},"effort":{"type":"string","description":"Explicit user request only"},"message":string,"key":string,"wait":number,"title":string,"wake":wake,"group":string,"acceptance":string,"artifacts":artifacts}),
             &["workspace", "agent", "message", "key"],
         ),
         tool(
             "send_message",
-            "Coordinate an existing session with session+message+key (default steer), or omit message to observe. Change/cancel a subscription with task+wake only (all needs group). Never auto-reply in a loop.",
-            json!({"session":string,"message":string,"key":string,"mode":{"type":"string","enum":["steer","follow"]},"wait":number,"title":string,"task":string,"wake":wake,"group":string}),
+            "Send with session+key (default steer), omit message to observe. Same key only queries. Change subscription via task+wake (all needs group). Avoid reply loops.",
+            json!({"session":string,"message":string,"key":string,"mode":{"type":"string","enum":["steer","follow"]},"wait":number,"title":string,"task":string,"wake":wake,"group":string,"acceptance":string,"artifacts":artifacts}),
             &[],
         ),
     ];

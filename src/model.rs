@@ -56,9 +56,9 @@ pub fn vision(m: &Model) -> bool {
 pub(crate) const UNKNOWN_RESULT: &str = "Result unavailable on this path. Side effects may already have occurred. Do not retry without user permission.";
 /// Results are scoped to the immediately following tool group. Never
 /// replay the first result for every occurrence of a repeated provider ID.
-struct ToolResults<'a>(BTreeMap<&'a str, std::collections::VecDeque<&'a Entry>>);
+pub(crate) struct ToolResults<'a>(BTreeMap<&'a str, std::collections::VecDeque<&'a Entry>>);
 impl<'a> ToolResults<'a> {
-    fn index(entries: &'a [Entry]) -> Self {
+    pub(crate) fn index(entries: &'a [Entry]) -> Self {
         let mut batch = Self(BTreeMap::new());
         for entry in entries.iter().take_while(|e| e.kind == "tool") {
             if let Some(id) = entry.data["id"].as_str() {
@@ -67,7 +67,7 @@ impl<'a> ToolResults<'a> {
         }
         batch
     }
-    fn take(&mut self, id: &str) -> Option<&'a Entry> {
+    pub(crate) fn take(&mut self, id: &str) -> Option<&'a Entry> {
         self.0.get_mut(id)?.pop_front()
     }
 }
@@ -94,6 +94,12 @@ pub fn history(entries: &[Entry], model: &Model) -> Vec<Value> {
         .rposition(|e| e.kind == "summary")
         .unwrap_or(0);
     for (i, e) in entries.iter().enumerate().skip(start) {
+        if let Some(data) = e.data.get("handoff")
+            && let Ok(report) =
+                serde_json::from_value::<crate::store::handoff::Report>(data.clone())
+        {
+            result.push(json!({"role":"user","content":report.prompt()}));
+        }
         match e.kind.as_str() {
             "peer" =>result.push(json!({"role":"user","content":format!("{}: {}{}",context::peer_origin(&e.data["source"]),e.data["source"],attachments::prompt(e))})),
             "assistant" if e.data["executor"].as_str().is_some_and(|a|a!="cell")=>{
@@ -282,6 +288,7 @@ fn payload(
 pub(crate) enum Origin<'a> {
     Chat {
         id: &'a str,
+        stats: Option<&'a diagnostics::RequestStats>,
         primary: bool,
         personal: bool,
         compact: bool,
@@ -301,28 +308,34 @@ pub(crate) async fn complete(
     origin: Origin<'_>,
 ) -> Result<()> {
     let workspace = |personal| if personal { "nous" } else { "coding" };
+    let mut request = None;
     let (source, kind, diagnostic, session) = match origin {
         Origin::Chat {
             id,
+            stats,
             primary,
             personal,
             compact,
-        } => (
-            workspace(personal),
-            if compact {
-                "compact"
-            } else if personal {
-                "chat"
-            } else {
-                "coding"
-            },
-            primary.then(|| metrics::Probe::new(id, compact, m, &b)),
-            id,
-        ),
+        } => {
+            request = stats;
+            (
+                workspace(personal),
+                if compact {
+                    "compact"
+                } else if personal {
+                    "chat"
+                } else {
+                    "coding"
+                },
+                primary.then(|| metrics::Probe::new(id, compact, m, &b)),
+                id,
+            )
+        }
         Origin::SubAgent(personal, id) => (workspace(personal), "subagent", None, id),
         Origin::Title(personal, id) => (workspace(personal), "title", None, id),
         Origin::Test(id) => ("nous", "test", None, id),
     };
+    crate::budget::round()?;
     let mut rejected = None;
     let last = 3;
     for attempt in 0..=last {
@@ -359,7 +372,13 @@ pub(crate) async fn complete(
         }
         let result = async {
             let req = payload(req, m, &b, session);
+            crate::budget::attempt(kind, attempt > 0)?;
+            crate::engine::request_checkpoint()?;
             let mut timing = meter.request(diagnostic.clone());
+            timing.request = request.copied().map(|mut stats| {
+                stats.retry = attempt > 0;
+                stats
+            });
             timing.row = Some(metrics::UsageRow::model(
                 m,
                 b["model"].as_str(),

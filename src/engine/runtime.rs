@@ -1,14 +1,21 @@
 //! Host-side registry. A route is a model selection, never a session identity.
 use super::*;
+use crate::owned_process::Process;
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    io::{AsyncWriteExt, BufReader},
+    process::{ChildStdin, ChildStdout, Command},
     time::timeout,
 };
 #[cfg(any(windows, test))]
 mod appx;
+mod capabilities;
+mod discovery;
 mod drivers;
+mod executor;
+mod wire;
+use executor::{Executor, Launch};
+use wire::Pipe;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Adapter {
@@ -50,12 +57,17 @@ impl Adapter {
 #[derive(Clone)]
 pub(super) struct Driver {
     pub(super) kind: Adapter,
+    executor: &'static dyn Executor,
     sources: Vec<AgentSource>,
     config: managed::Config,
     path: PathBuf,
     version: String,
     models: Vec<Capability>,
     catalog_ready: bool,
+    probed: bool,
+    timed_out: bool,
+    auth: &'static str,
+    generation: CancellationToken,
     status: String,
 }
 #[derive(Clone)]
@@ -84,22 +96,12 @@ impl Registry {
     }
     pub(super) fn update_config(&mut self, id: &str, config: managed::Config) {
         if let Some(d) = self.0.iter_mut().find(|d| d.kind.id() == id) {
+            if !d.config.same_source(&config) {
+                d.generation.cancel();
+            }
             d.config = config;
         }
     }
-    pub(super) fn keep_newer(&mut self, current: &Self) {
-        for (d, live) in self.0.iter_mut().zip(&current.0) {
-            if d.config.preference != live.config.preference
-                || d.config.current != live.config.current
-                || d.config.custom != live.config.custom
-            {
-                *d = live.clone();
-            } else {
-                d.config = live.config.clone();
-            }
-        }
-    }
-
     pub(super) fn new() -> Self {
         Self(
             [Cell, Pi, Codex, Claude]
@@ -107,16 +109,6 @@ impl Registry {
                 .map(Driver::load)
                 .collect(),
         )
-    }
-    pub(super) async fn discover(mut self) -> Self {
-        futures_util::future::join_all(
-            self.0
-                .iter_mut()
-                .filter(|d| d.kind != Cell && d.path.is_file())
-                .map(Driver::detect),
-        )
-        .await;
-        self
     }
     pub(super) fn catalog(
         &self,
@@ -131,6 +123,9 @@ impl Registry {
             .collect();
         let mut agents = vec![];
         for d in &self.0 {
+            if d.kind != Cell && !cfg.harness.native() {
+                continue;
+            }
             let mut info = AgentInfo {
                 sources: d.sources.clone(),
                 preference: d.config.preference.clone(),
@@ -187,19 +182,27 @@ impl Registry {
         }
         (cat, routes, agents)
     }
+    // Detailed explanations are only sent in an explicit discovery reply.
+    // Ordinary sync snapshots keep the v4 feature list and wire size.
+    pub(super) fn detailed(
+        &self,
+        providers: &providers::Providers,
+        cfg: &Config,
+    ) -> Vec<AgentInfo> {
+        let mut agents = self.catalog(providers, cfg).2;
+        for a in &mut agents {
+            if let Some(d) = self.0.iter().find(|d| d.kind.id() == a.id) {
+                a.runtime = Some(d.matrix(cfg.cell, !a.routes.is_empty()));
+            }
+        }
+        agents
+    }
     pub(super) fn replace(&mut self, d: Driver) {
         let kind = d.kind;
         if let Some(slot) = self.0.iter_mut().find(|s| s.kind == kind) {
+            slot.generation.cancel();
             *slot = d;
         }
-    }
-    pub(super) async fn refresh(id: &str) -> Result<Driver> {
-        let kind = adapter(id)?;
-        let mut d = Driver::load(kind);
-        if d.path.is_file() {
-            d.detect().await;
-        }
-        Ok(d)
     }
     pub(super) fn resolve(&self, route: &str) -> Driver {
         self.0
@@ -238,6 +241,7 @@ fn sources(kind: Adapter, config: &managed::Config) -> Vec<AgentSource> {
         return found;
     }
     let id = kind.id();
+    let mut legacy_npm = Vec::new();
     let mut dirs: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|p| p.is_absolute())
         .collect();
@@ -258,7 +262,11 @@ fn sources(kind: Adapter, config: &managed::Config) -> Vec<AgentSource> {
                 Codex => {
                     let arch = std::env::consts::ARCH;
                     let tag = if arch == "aarch64" { "arm64" } else { "x64" };
-                    npm.join(format!("@openai/codex/node_modules/@openai/codex-win32-{tag}/vendor/{arch}-pc-windows-msvc/bin/codex.exe"))
+                    let vendor = npm.join(format!("@openai/codex/node_modules/@openai/codex-win32-{tag}/vendor/{arch}-pc-windows-msvc"));
+                    // Support older npm packages without changing the current
+                    // automatic choice on Hosts with an existing installation.
+                    legacy_npm.push(vendor.join("codex/codex.exe"));
+                    vendor.join("bin/codex.exe")
                 }
                 Pi => {
                     let install = dir.join("../install");
@@ -301,6 +309,9 @@ fn sources(kind: Adapter, config: &managed::Config) -> Vec<AgentSource> {
     if !config.custom.is_empty() {
         add("custom", "Custom path", config.custom.clone().into());
     }
+    for path in legacy_npm {
+        add("", "npm", path);
+    }
     found
 }
 fn adapter(id: &str) -> Result<Adapter> {
@@ -331,6 +342,9 @@ impl Driver {
             ..Default::default()
         });
         let sources = sources(kind, &config);
+        Self::from_sources(kind, config, sources)
+    }
+    fn from_sources(kind: Adapter, config: managed::Config, sources: Vec<AgentSource>) -> Self {
         let path = sources
             .iter()
             .find(|s| config.accepts(s))
@@ -347,6 +361,7 @@ impl Driver {
         };
         Self {
             kind,
+            executor: executor::registered(kind),
             path,
             sources,
             config,
@@ -357,11 +372,16 @@ impl Driver {
             },
             models: vec![],
             catalog_ready: false,
+            probed: false,
+            timed_out: false,
+            auth: "unknown",
+            generation: CancellationToken::new(),
             status: status.into(),
         }
     }
     async fn detect(&mut self) {
         self.catalog_ready = false;
+        self.probed = true;
         let mut first = None;
         for candidate in self.sources.clone() {
             if !self.config.accepts(&candidate) {
@@ -370,6 +390,8 @@ impl Driver {
             self.path = candidate.path.into();
             self.models.clear();
             self.version.clear();
+            self.auth = "unknown";
+            self.timed_out = false;
             match timeout(Duration::from_secs(20), self.probe(true)).await {
                 Ok(Ok(())) => {
                     self.catalog_ready = true;
@@ -381,7 +403,10 @@ impl Driver {
                     return;
                 }
                 Ok(Err(_)) => self.status = "Probe failed · check CLI and native settings".into(),
-                Err(_) => self.status = "Probe timed out".into(),
+                Err(_) => {
+                    self.timed_out = true;
+                    self.status = "Probe timed out".into()
+                }
             }
             self.models.clear();
             first.get_or_insert_with(|| self.clone());
@@ -451,12 +476,29 @@ impl Driver {
         Ok(cmd)
     }
     async fn probe(&mut self, list_models: bool) -> Result<()> {
-        let mut cmd = self.command()?;
+        let mut cmd = self.probe_command().await?;
         cmd.current_dir(home());
-        let out = cmd.arg("--version").stdin(Stdio::null()).output().await?;
-        ensure!(out.status.success(), "version probe failed");
-        self.version = clip(String::from_utf8_lossy(&out.stdout).trim(), 80);
-        let mut cmd = self.command()?;
+        use tokio::io::AsyncReadExt;
+        let mut child = Process::spawn(
+            cmd.arg("--version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped()),
+        )?;
+        let mut version = Vec::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .take(8193)
+            .read_to_end(&mut version)
+            .await?;
+        ensure!(
+            version.len() <= 8192 && child.wait().await?.success(),
+            "version probe failed"
+        );
+        self.version = clip(String::from_utf8_lossy(&version).trim(), 80);
+        drop(child);
+        let mut cmd = self.probe_command().await?;
         cmd.current_dir(home());
         let mut rpc = match self.kind {
             Pi => {
@@ -511,8 +553,10 @@ impl Driver {
                 {
                     let state = &account["result"];
                     self.status = if !state["account"].is_null() {
+                        self.auth = "account_present";
                         "Native account present"
                     } else if state["requiresOpenaiAuth"] == true {
+                        self.auth = "required";
                         "Sign-in required"
                     } else {
                         "Native provider"
@@ -609,77 +653,19 @@ fn claude_args(cmd: &mut Command) {
 fn claude_init() -> Value {
     json!({"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{}}})
 }
-struct Pipe {
-    child: Child,
-    output: Lines<BufReader<ChildStdout>>,
-    input: ChildStdin,
-}
-impl Pipe {
-    fn open(mut cmd: Command) -> Result<Self> {
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-        Ok(Self {
-            output: BufReader::new(child.stdout.take().unwrap()).lines(),
-            input: child.stdin.take().unwrap(),
-            child,
-        })
-    }
-    async fn send(&mut self, v: Value) -> Result<()> {
-        let mut b = serde_json::to_vec(&v)?;
-        b.push(b'\n');
-        self.input.write_all(&b).await?;
-        self.input.flush().await?;
-        Ok(())
-    }
-    async fn next(&mut self) -> Result<Value> {
-        loop {
-            let line = self.output.next_line().await?.context(
-                "Agent closed protocol stream; check CLI version, auth and native session",
-            )?;
-            if !line.trim().is_empty() {
-                return serde_json::from_str(&line).context("invalid agent protocol frame");
-            }
-        }
-    }
-    async fn request(&mut self, msg: Value) -> Result<Value> {
-        let id = msg["id"].clone();
-        self.send(msg).await?;
-        timeout(Duration::from_secs(45), async {
-            loop {
-                let v = self.next().await?;
-                if (!id.is_null() && v["id"] == id && v["method"].is_null())
-                    || (id.is_null() && v["response"]["request_id"] == "init")
-                {
-                    ensure!(
-                        v["error"].is_null()
-                            && v["success"] != false
-                            && v["response"]["subtype"] != "error",
-                        "Agent rejected request: {}",
-                        clip(&v["error"].to_string(), 512)
-                    );
-                    return Ok(v);
-                }
-            }
-        })
-        .await
-        .context("agent handshake timeout")?
-    }
-    async fn codex_init(&mut self) -> Result<()> {
-        self.request(json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"nous","title":"Nous","version":env!("CARGO_PKG_VERSION")}}})).await?;
-        self.send(json!({"method":"initialized"})).await
-    }
-    async fn close(mut self) {
-        drop(self.input);
-        if timeout(Duration::from_secs(2), self.child.wait())
-            .await
-            .is_err()
-        {
-            let _ = self.child.kill().await;
-        }
+#[derive(Debug)]
+pub(super) struct Disconnected;
+
+impl std::fmt::Display for Disconnected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Agent closed protocol stream; check CLI version, auth and native session")
     }
 }
+impl std::error::Error for Disconnected {}
 
 /// A turn freezes the route at durable queue admission, even if the user selects another adapter.
 pub(super) struct Turn {
+    handoff: Option<crate::store::handoff::Report>,
     pub driver: Driver,
     pub session: Session,
     pub capability: Capability,
@@ -697,6 +683,13 @@ impl Turn {
     pub fn metadata(&self) -> Value {
         json!({"executor":self.agent(),"model":self.session.model,"effort":self.session.effort,"fast":self.session.fast})
     }
+    pub fn admission_metadata(&self, shell: bool) -> Value {
+        let mut meta = self.metadata();
+        if !shell && let Some(report) = &self.handoff {
+            meta["handoff"] = json!(report);
+        }
+        meta
+    }
     pub async fn execute(
         &self,
         engine: &Engine,
@@ -707,10 +700,17 @@ impl Turn {
         if item.mode == "shell" {
             return engine.host_shell(&self.session, item, cancel, meter).await;
         }
-        match self.driver.kind {
-            Cell => engine.cell_turn(self, item, cancel, meter).await,
-            _ => self.external(engine, item, cancel).await,
-        }
+        ensure!(!cancel.is_cancelled(), "cancelled");
+        self.driver
+            .executor
+            .launch(Launch {
+                turn: self,
+                engine,
+                item,
+                cancel,
+                meter,
+            })
+            .await
     }
 }
 #[derive(Debug)]
@@ -779,10 +779,19 @@ impl State {
         Ok(choice)
     }
 
+    pub(super) fn permitted_driver(&self, route: &str) -> Result<Driver> {
+        let driver = self.registry.resolve(route);
+        ensure!(
+            driver.kind == Cell || self.config.harness.native(),
+            "Policy denied: native executor cannot enforce configured limits"
+        );
+        Ok(driver)
+    }
+
     pub(super) fn selection(&self, providers: &providers::Providers, id: &str) -> Result<Turn> {
         let mut session = self.store.get(id)?;
         let choice = self.bound_choice(&session)?;
-        let driver = self.registry.resolve(&session.model);
+        let driver = self.permitted_driver(&session.model)?;
         let (catalog, _, agents) = self.registry.catalog(providers, &self.config);
         if session.follow_personal
             && let Some(c) = self.store.defaults.get("nous")
@@ -817,8 +826,23 @@ impl State {
             session.effort.clone_from(effort);
             session.custom_parameters = true;
         }
-        let cursor = self.store.cursor(id, driver.kind.id())?;
+        let mut cursor = self.store.cursor(id, driver.kind.id())?;
+        let missing = driver.kind == Pi
+            && cursor
+                .as_ref()
+                .is_some_and(|(p, _)| !Path::new(p).is_file());
+        if missing {
+            cursor = None;
+        }
+        let handoff = self.store.transfer_report(
+            id,
+            diagnostics::Executor::named(&json!(driver.kind.id()))
+                .unwrap_or(diagnostics::Executor::Unknown),
+            cursor.is_some(),
+            missing,
+        )?;
         Ok(Turn {
+            handoff,
             personal_digest: self.store.personal_digest(id, driver.kind.id())?,
             driver,
             session,

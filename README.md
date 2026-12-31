@@ -2,15 +2,32 @@
 
 <h1 align="center">Nous</h1>
 
-<p align="center">An agent harness for coding tasks on your machine and over SSH.</p>
+<p align="center">One personal agent for your projects, on your own machine or over SSH.</p>
 
-[简体中文](README.zh.md) · [Build guide](docs/build.md)
+<p align="center">
+  <strong><a href="https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64-setup.exe">Download for Windows</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64.zip">Portable ZIP</a>
+  &nbsp; · &nbsp; <a href="docs/build.md#linux">Linux</a>
+  &nbsp; · &nbsp; <a href="docs/build.md#macos">macOS</a>
+  &nbsp; · &nbsp; <a href="#quick-start">Quick start</a>
+  &nbsp; · &nbsp; <a href="docs/guide.zh.md">中文使用指南</a>
+</p>
 
 Tell Nous what you want to get done. It can work through **Cell**, the built-in coding agent, or delegate to **Codex**, **Claude Code** or **Pi** on the project machine. Open the task to inspect the changes, then return to your conversation to decide what to do next.
 
 > Where does the orders service format delivery dates for export? Find the implementation, its tests and the command to run them. Cite the files. Please don't edit anything or run the service yet.
 
 **[How Nous runs tasks](docs/architecture.md#agent-harness)**  The Host manages sessions, queues and tool permissions. Cell runs the built-in model and tool loop. For external agents, Nous sends tasks through each agent’s native protocol, tracks progress and restores the session view when you reconnect.
+
+## Downloads and platforms
+
+| Platform | Nous 0.1.0 |
+| --- | --- |
+| Windows x64 | [Installer](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64-setup.exe) or [portable ZIP](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64.zip). Both include Desktop, CLI and Host. Tested on Windows 11 x64. |
+| Linux | [Build from source](docs/build.md#linux) for the x86_64 desktop or an x86_64 / ARM64 Host and CLI. |
+| macOS | [Build from source](docs/build.md#macos) on Apple silicon. |
+
+[Release notes](https://github.com/old-zhuo/Nous/releases/tag/v0.1.0) · [SHA-256 checksums](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/SHA256SUMS) · [简体中文](README.zh.md)
 
 ## Run from source
 
@@ -30,6 +47,7 @@ Data is stored under `~/.nous`. Set `NOUS_HOME` to an absolute path to choose a 
 - **Resume a draft.** Desktop saves drafts in the background and flushes pending changes when you close the window. Sidebar indicators distinguish running work from questions waiting for an answer.
 - **Inspect and change code.** Read files, apply edits and run tests. Attach screenshots or documents, preview images and use a vision-capable model for image input.
 - **Review a local checkout.** Open Files or Git in the right sidebar to locate files, browse commits and stage changes. Check the full staging area before committing.
+- **Verify delegated work.** Declare the files to check, run a trusted command after delivery and attach its result. A completed task can still have a failed check. [Verification guide](docs/verification.md#m4-可验证委派)
 - **Explore a different approach.** Open the conversation tree with `Ctrl+T`, preview a node or edit and resend an earlier message. Changing the active branch does not revert files on disk.
 - **Pick up a task later.** Sessions live beside the checkout on the Host. Close the window, then reconnect from Desktop or follow the same task from the CLI while the Host is running.
 - **Keep useful context.** Search previous exchanges, maintain [personal memory](docs/recollection.md), add [skills and extensions](docs/extensions.md) and inspect model usage.
@@ -52,7 +70,7 @@ Choose a different executor for delegated tasks if needed. Each Host manages its
 
 ## CLI
 
-Use `nous` on PATH, `.\bin\nous.exe` in a Windows portable directory, or `./nous` after extracting a Linux archive. Try this local check in a trusted project without a model key. Substitute the ID printed by `new` for `SESSION_ID`.
+Use `nous` on PATH, `.\bin\nous.exe` in a Windows portable directory, or `./target/release/nous` after building from source on Linux or macOS. Try this local check in a trusted project without a model key. Substitute the ID printed by `new` for `SESSION_ID`.
 
 ```sh
 nous --version
@@ -75,6 +93,8 @@ nous export SESSION_ID > transcript.md
 ## SSH
 
 Check a trusted SSH alias using `ssh -T -oBatchMode=yes devbox echo ok`. Add it under Settings → Hosts & connections. Managed deployments use a matching CLI. For a manual deployment, place the CLI on the remote machine and set `binary` to its path. The local and remote machines keep separate projects and credentials. See [deployment](docs/architecture.md#deployment).
+
+For a Linux Host with 0.1.0, [build the CLI on the remote machine](docs/build.md#linux) and set `binary` to its absolute path. This release distributes Windows packages only.
 
 ```sh
 nous -H devbox ls

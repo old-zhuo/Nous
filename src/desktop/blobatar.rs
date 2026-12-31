@@ -641,7 +641,7 @@ mod tests {
             assert_eq!(Seed::new(id).0 as i32, state);
         }
         let t = Seed::new("\u{feff}NOUS-0219 ");
-        assert!((t.num("body.x", 0., 1.) - 0.96077710).abs() < 1e-7);
+        assert!((t.num("body.x", 0., 1.) - 0.960_777_1).abs() < 1e-7);
     }
     #[test]
     fn mint_avatar_matches_the_application_icon() {

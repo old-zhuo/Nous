@@ -1,6 +1,9 @@
 //! One Host writer (daemon.lock + Engine's admission mutex). Each newline commits
 //! one transition, including all its nodes. No payload cache or second source of truth.
+pub(crate) mod handoff;
 mod history_index;
+pub(crate) mod operations;
+use operations::Operation;
 mod projection;
 pub use projection::ReadPlan;
 mod tasks;
@@ -31,6 +34,17 @@ struct Header {
 }
 #[derive(Serialize, Deserialize)]
 struct Record {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    delivery_files: artifacts::Stamps,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<Operation>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    seek: Option<diagnostics::Anchor>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    boundary: bool,
+    // Advisory only. Even a newer diagnostics schema must not affect replay.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    run: Vec<diagnostics::Mark>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     metrics: Option<metrics::SessionMetrics>,
     seq: i64,
@@ -83,6 +97,9 @@ enum Event {
     },
 }
 struct Index {
+    executor: Option<diagnostics::Executor>,
+    evidence: handoff::Evidence,
+    transfer: bool,
     attachments: Vec<attachments::Attachment>,
     reset: bool,
     // Last visible personal message along this branch. Never persisted.
@@ -100,6 +117,9 @@ struct Index {
     context: Option<u64>,
 }
 struct Journal {
+    pending: BTreeMap<i64, Operation>,
+    enqueued: BTreeMap<i64, i64>,
+    anchor: Option<diagnostics::Anchor>,
     tracking: tasks::Tracking,
     meter: metrics::Meter,
     path: PathBuf,
@@ -165,6 +185,11 @@ impl Journal {
         // session followed by a second fallible write.
         if let Some((_, event)) = first {
             file.write_all(&encode(&Record {
+                delivery_files: Default::default(),
+                operation: None,
+                seek: None,
+                boundary: false,
+                run: vec![],
                 seq: 1,
                 metrics: None,
                 at: now(),
@@ -204,6 +229,9 @@ impl Journal {
             return Ok(None);
         }
         let mut log = Self {
+            pending: Default::default(),
+            enqueued: Default::default(),
+            anchor: None,
             tracking: Default::default(),
             meter: Default::default(),
             path,
@@ -263,11 +291,37 @@ impl Journal {
         Ok(Some(log))
     }
     fn commit(&mut self, event: Event) -> Result<()> {
+        self.commit_with(event, None)
+    }
+    fn commit_with(&mut self, event: Event, operation: Option<Operation>) -> Result<()> {
+        self.commit_record(event, operation, Default::default())
+    }
+    fn commit_record(
+        &mut self,
+        event: Event,
+        operation: Option<Operation>,
+        delivery_files: artifacts::Stamps,
+    ) -> Result<()> {
         ensure!(
             !self.poisoned,
             "journal write failed; restart Host before continuing"
         );
+        let run = self.meter.drain_marks();
+        let boundary = run.iter().any(|m| {
+            matches!(
+                m,
+                diagnostics::Mark::Input {
+                    steering: false,
+                    ..
+                }
+            )
+        });
         let row = Record {
+            delivery_files,
+            run,
+            operation,
+            boundary,
+            seek: self.anchor.filter(|_| self.end >= diagnostics::INDEX_AT),
             seq: self.seq + 1,
             metrics: Some(self.meter.snapshot()),
             at: now(),
@@ -288,10 +342,25 @@ impl Journal {
         self.poisoned = false;
         Ok(())
     }
-    fn apply(&mut self, Record { seq, at, event, .. }: Record) -> Result<()> {
+    fn apply(
+        &mut self,
+        Record {
+            delivery_files,
+            seq,
+            at,
+            event,
+            operation,
+            boundary,
+            ..
+        }: Record,
+    ) -> Result<()> {
         ensure!(seq == self.seq + 1, "non-contiguous log");
         self.seq = seq;
-        self.tracking.apply(&event, &self.session, &self.queue)?;
+        if let Some(op) = operation {
+            self.transition(op)?;
+        }
+        self.tracking
+            .apply(&event, &self.session, &self.queue, &delivery_files)?;
         let s = &mut self.session;
         match event {
             Event::Append {
@@ -300,6 +369,14 @@ impl Journal {
                 interrupted,
             } => {
                 if let Some(key) = take {
+                    self.enqueued.remove(&key);
+                    if boundary && let Some(first) = nodes.first() {
+                        self.anchor = Some(diagnostics::Anchor {
+                            offset: self.end,
+                            seq,
+                            run: first.id,
+                        });
+                    }
                     let i = self
                         .queue
                         .iter()
@@ -395,6 +472,16 @@ impl Journal {
                         self.observations.insert(e.id, s);
                     }
                     self.nodes.push(Index {
+                        executor: if matches!(
+                            e.kind.as_str(),
+                            "user" | "assistant" | "peer" | "wake"
+                        ) {
+                            diagnostics::Executor::named(&e.data["executor"])
+                        } else {
+                            None
+                        },
+                        evidence: handoff::Evidence::classify(&e),
+                        transfer: !e.data["handoff"].is_null(),
                         attachments,
                         handoff_bytes,
                         reset,
@@ -477,6 +564,7 @@ impl Journal {
                 }
                 ensure!(item.id > self.queue_high, "duplicate queue key");
                 self.queue_high = item.id;
+                self.enqueued.insert(item.id, at);
                 if item.peer() {
                     let v: Value = serde_json::from_str(&item.text)?;
                     self.receipts.insert(
@@ -499,6 +587,7 @@ impl Journal {
                 self.queue.sort_by_key(|(p, _)| (!p.steering(), p.id));
             }
             Event::Drop(key) => {
+                self.enqueued.remove(&key);
                 let i = self
                     .queue
                     .iter()
@@ -539,7 +628,16 @@ impl Journal {
         s.queued = self.queue.len() as u32;
         Ok(())
     }
-    fn append(&mut self, mut entry: Entry, take: Option<i64>, interrupted: bool) -> Result<()> {
+    fn append(&mut self, entry: Entry, take: Option<i64>, interrupted: bool) -> Result<()> {
+        self.append_with(entry, take, interrupted, None)
+    }
+    fn append_with(
+        &mut self,
+        mut entry: Entry,
+        take: Option<i64>,
+        interrupted: bool,
+        op: Option<Operation>,
+    ) -> Result<()> {
         entry.id = self.nodes.len() as i64 + 1;
         entry.parent = self.session.head;
         // Keep provider output indivisible on its owner. Calls are separate tree
@@ -577,13 +675,17 @@ impl Journal {
                 at: nodes[0].at,
             });
         }
-        self.commit(Event::Append {
-            nodes,
-            take,
-            interrupted,
-        })
+        self.commit_with(
+            Event::Append {
+                nodes,
+                take,
+                interrupted,
+            },
+            op,
+        )
     }
     fn check_resume(&self, id: i64) -> Result<()> {
+        self.cleared()?;
         self.check(id)?;
         // A privacy reset revokes all earlier working paths, not read-only
         // history. All later nodes must descend from this fence.
@@ -793,7 +895,17 @@ impl Store {
                 let mut t = log.meter.snapshot();
                 t.partial = true;
                 log.meter.restore(t);
-                log.append(Entry{kind:"error".into(),text:"Host stopped before this turn finished. Check any side effects before resuming.".into(),at:now(),..Default::default()},None,true)?;
+                let text=log.cleared().err().map(|e|e.to_string()).unwrap_or_else(||"Host stopped before this turn finished. Check any side effects before resuming.".into());
+                log.append(
+                    Entry {
+                        kind: "error".into(),
+                        text,
+                        at: now(),
+                        ..Default::default()
+                    },
+                    None,
+                    true,
+                )?;
             }
             logs.insert(log.session.id.clone(), log);
         }
@@ -912,6 +1024,7 @@ impl Store {
     }
     pub fn delete_session(&mut self, id: &str, expected: i64) -> Result<()> {
         let log = self.log(id)?;
+        log.cleared()?;
         ensure!(
             log.session.state != "running" && log.queue.is_empty(),
             "Stop the session and clear its queue before deleting it"
@@ -1033,6 +1146,9 @@ impl Store {
         Ok(self.log(id)?.meter.clone())
     }
     pub fn state(&mut self, id: &str, state: &str) -> Result<()> {
+        if state == "running" && self.log(id)?.session.state != "running" {
+            self.cleared(id)?;
+        }
         self.writer(id)?.commit(Event::State(state.into()))
     }
     pub fn tree(&self, id: &str) -> Result<Vec<TreeNode>> {
@@ -1106,6 +1222,9 @@ impl Store {
                 break;
             }
             allowed.extend_from_slice(&n.attachments);
+            if n.transfer {
+                break;
+            }
             head = n.parent;
         }
         Ok(allowed)
@@ -1239,6 +1358,9 @@ impl Store {
     ) -> Result<()> {
         let l = self.writer(id)?;
         let start = l.session.state != "running";
+        if start {
+            l.cleared()?;
+        }
         ensure!(
             l.queue.is_empty() || !start,
             "resume or drop the paused queue first"
@@ -1357,11 +1479,12 @@ impl Store {
                 )
         });
         let first = ids.iter().copied().find(|n| l.node(*n).kind == "user");
+        let latest = ids.iter().copied().rfind(|n| l.node(*n).kind == "user");
         let mut left = budget.saturating_mul(2);
         let mut omitted = false;
         ids.reverse();
         ids.retain(|id| {
-            if Some(*id) == first {
+            if Some(*id) == first || Some(*id) == latest {
                 return true;
             }
             if left == 0 {
@@ -1412,6 +1535,9 @@ impl Store {
         mut data: Value,
     ) -> Result<Option<Pending>> {
         let l = self.writer(id)?;
+        if !steer_only {
+            l.cleared()?;
+        }
         let Some((p, images)) = l.queue.first().filter(|(p, _)| !steer_only || p.steering()) else {
             return Ok(None);
         };
@@ -1434,6 +1560,14 @@ impl Store {
         } else {
             kind
         };
+        if diagnostics::enabled() {
+            l.meter.mark(diagnostics::Mark::input(
+                &p,
+                steer_only,
+                &data,
+                l.enqueued.get(&p.id).copied(),
+            ));
+        }
         l.append(
             Entry {
                 kind: kind.into(),

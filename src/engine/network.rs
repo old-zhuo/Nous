@@ -201,6 +201,16 @@ impl Engine {
             return Ok(reply(json!({"tools":peer::scoped(identity)})));
         }
         ensure!(identity.allows(name), "Tool not permitted for this session");
+        {
+            let st = self.lock();
+            let scope = tools::catalog::Scope::session(identity == peer::Identity::Personal, false);
+            ensure!(
+                st.config
+                    .harness
+                    .permits(scope, name, scope.effect(&st.config, name)),
+                "Policy denied: peer operation"
+            );
+        }
         check_peer_arguments(name, &args)?;
         if peer::attachment_tool(name) {
             let text = tokio::select! {_=cancel.cancelled()=>anyhow::bail!("Cancelled"),r=self.attachment_read(&sender,name,args)=>r?};

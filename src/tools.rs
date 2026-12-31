@@ -8,6 +8,8 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+pub(crate) mod catalog;
+pub(crate) mod policy;
 mod text_read;
 mod transaction;
 
@@ -95,7 +97,21 @@ pub fn scoped(cfg: &Config, identity: peer::Identity) -> Vec<Value> {
             }}}
         }}),
     );
-    for tool in peer::scoped(identity) {
+    for mut tool in peer::scoped(identity) {
+        if cfg.harness.task_verification == Some(false)
+            && matches!(
+                tool["name"].as_str(),
+                Some("start_session" | "send_message")
+            )
+        {
+            let properties = tool["inputSchema"]["properties"].as_object_mut().unwrap();
+            properties.remove("artifacts");
+            properties.remove("acceptance");
+            properties.get_mut("wake").unwrap()["enum"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|v| v != "checked" && v != "verified");
+        }
         add(
             tool["name"].as_str().unwrap(),
             tool["description"].as_str().unwrap(),
@@ -164,6 +180,15 @@ fn tail_preview(tail: &VecDeque<u8>) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+#[derive(Debug)]
+pub(crate) struct ShellFailure(pub i32, String, pub artifacts::Stamps);
+impl std::fmt::Display for ShellFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+impl std::error::Error for ShellFailure {}
+
 /// Bounded tail, but always drain both pipes so a verbose child cannot block.
 pub async fn shell(
     path: &Path,
@@ -173,6 +198,7 @@ pub async fn shell(
     cancel: &CancellationToken,
     progress: Progress,
 ) -> Result<String> {
+    ensure!(!cancel.is_cancelled(), "stopped");
     #[cfg(windows)]
     let mut cmd = {
         let mut c = Command::new(
@@ -190,17 +216,15 @@ pub async fn shell(
     #[cfg(unix)]
     let mut cmd = {
         let mut c = Command::new("/bin/sh");
-        c.process_group(0).args(["-c", command]);
+        c.args(["-c", command]);
         c
     };
-    let mut child = cmd
-        .current_dir(path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
-    let pid = child.id().context("no process id")?;
+    let mut child = crate::owned_process::Process::spawn(
+        cmd.current_dir(path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )?;
     let mut stdin = child.stdin.take().unwrap();
     tokio::spawn(async move {
         if let Some(i) = input {
@@ -225,18 +249,6 @@ pub async fn shell(
     };
     let outcome = tokio::select! {s=run=>Ok(s?),_=cancel.cancelled()=>Err("stopped"),_=sleep(Duration::from_secs(seconds))=>Err("timed out")};
     if let Err(reason) = outcome {
-        #[cfg(windows)]
-        {
-            let _ = Command::new("taskkill.exe")
-                .creation_flags(0x08000000)
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .output()
-                .await;
-        }
-        #[cfg(unix)]
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
         let _ = child.kill().await;
         anyhow::bail!(
             "{reason}: {}",
@@ -250,6 +262,11 @@ pub async fn shell(
         output.into_owned()
     };
     let status = outcome.unwrap();
+    if !status.success()
+        && let Some(code) = status.code()
+    {
+        return Err(ShellFailure(code, format!("{status}\n{output}"), Default::default()).into());
+    }
     ensure!(status.success(), "{status}\n{output}");
     Ok(output)
 }

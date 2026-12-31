@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use nous::i18n::{self, diagnostic, tr};
 use nous::{transport::*, *};
+use serde_json::json;
 
 #[cfg(windows)]
 mod maintenance;
@@ -57,6 +58,21 @@ impl FileArgs {
 
 #[derive(Clone, Subcommand)]
 enum Cmd {
+    /// Show the effective Cell tool inventory for one role (local configuration).
+    Tools {
+        #[arg(long, default_value="project", value_parser=["project","personal","primary","explorer","worker","default"])]
+        role: String,
+    },
+    /// Read local run diagnostics without starting a Host or exposing message content.
+    Inspect {
+        id: String,
+        /// Only the latest recorded run or blocked admission.
+        #[arg(long, conflicts_with = "run")]
+        last: bool,
+        /// First admitted input node of a particular run.
+        #[arg(long)]
+        run: Option<i64>,
+    },
     #[command(hide = true)]
     PeerMcp,
     #[command(hide = true)]
@@ -167,6 +183,11 @@ enum Cmd {
     Resume {
         id: String,
     },
+    /// Acknowledge an unknown outcome after manually checking it. Does not replay or resume.
+    Review {
+        id: String,
+        operation: i64,
+    },
     /// Browse directories on this machine.
     Browse {
         #[arg(default_value = ".")]
@@ -191,6 +212,16 @@ enum Cmd {
     },
     Show {
         id: String,
+    },
+    /// List delegations and independent verification results for an owner.
+    Tasks {
+        id: String,
+    },
+    /// Bind a completed operator Shell result from the destination journal.
+    VerifyTask {
+        id: String,
+        task: String,
+        output_node: i64,
     },
     Watch {
         id: String,
@@ -413,6 +444,26 @@ async fn main() -> Result<()> {
 async fn execute(args: Args) -> Result<()> {
     let cmd = args.command.unwrap_or(Cmd::Desktop);
     match cmd {
+        Cmd::Tools { role } => {
+            ensure!(args.host == "local", "tools is local only");
+            let view = tool_catalog(&Config::load()?, &role)?;
+            if args.json {
+                println!("{view}");
+            } else {
+                println!("{}", serde_json::to_string_pretty(&view)?);
+            }
+            return Ok(());
+        }
+        Cmd::Inspect { id, last, run } => {
+            ensure!(args.host == "local", "inspect is local only");
+            let view = inspect(&id, last, run)?;
+            if args.json {
+                println!("{view}");
+            } else {
+                println!("{}", serde_json::to_string_pretty(&view)?);
+            }
+            return Ok(());
+        }
         #[cfg(windows)]
         Cmd::Maintenance { action, directory } => {
             let status = maintenance::prepare(action, &directory).await?;
@@ -529,6 +580,51 @@ async fn execute(args: Args) -> Result<()> {
             .collect()
     };
     let req = match cmd.clone() {
+        Cmd::Tasks { id } => {
+            let snapshot = client
+                .call(Request::sync(&id))
+                .await?
+                .snapshot
+                .context("Missing snapshot")?;
+            let mut rows = vec![];
+            for t in snapshot.tasks.iter().filter(|t| t.source == id) {
+                let mut row = serde_json::to_value(t)?;
+                row["delivery_status"] = json!(t.delivery_status());
+                row["verification_status"] = json!(t.verification_status());
+                if t.delivery_status() == "delivered" && t.artifact_digest.is_empty() {
+                    row["verification_gap"] = json!(if t.artifacts.is_empty() {
+                        "no_declared_files"
+                    } else {
+                        "missing_artifact_evidence"
+                    });
+                }
+                if t.verification.is_some() {
+                    row["verifier"] = json!("operator_shell");
+                }
+                rows.push(row);
+            }
+            println!("{}", serde_json::to_string_pretty(&rows)?);
+            return Ok(());
+        }
+        Cmd::VerifyTask {
+            id,
+            task,
+            output_node,
+        } => {
+            let r = client
+                .call(Request::Coordinate {
+                    request: Coordination {
+                        name: "verify_task".into(),
+                        agent: String::new(),
+                        source: id,
+                        message_id: task,
+                        args: json!({"output_node":output_node}),
+                    },
+                })
+                .await?;
+            println!("{}", r.text);
+            return Ok(());
+        }
         Cmd::Agent { id, action, value } => {
             ensure!(
                 matches!(action.as_str(), "select" | "auto-update") == !value.is_empty(),
@@ -564,13 +660,16 @@ async fn execute(args: Args) -> Result<()> {
             }
         }
         Cmd::Agents => {
-            client.call(Request::Discover).await?;
-            let snap = client
-                .call(Request::sync(""))
-                .await?
-                .snapshot
-                .context("missing catalog")?;
-            println!("{}", serde_json::to_string_pretty(&snap.agents)?);
+            let mut agents = client.call(Request::Discover).await?.agent_catalog;
+            if agents.is_empty() {
+                agents = client
+                    .call(Request::sync(""))
+                    .await?
+                    .snapshot
+                    .context("missing catalog")?
+                    .agents;
+            }
+            println!("{}", serde_json::to_string_pretty(&agents)?);
             return Ok(());
         }
         Cmd::Link { id, peer, remove } => Request::Link {
@@ -708,6 +807,11 @@ async fn execute(args: Args) -> Result<()> {
         },
         Cmd::Stop { id } => Request::Stop { id },
         Cmd::Resume { id } => Request::Resume { id },
+        Cmd::Review { id, operation } => Request::Change {
+            id,
+            field: "review_operation".into(),
+            value: operation.to_string(),
+        },
         Cmd::Browse { path: p } => Request::Browse {
             path: path(p, remote)?,
         },

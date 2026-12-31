@@ -48,7 +48,7 @@ Nous 把会话留在项目所在的机器上。窗口与 CLI 都只是客户端�
 
 ## 第一次运行
 
-[本地构建](build.md) · [版本说明](../RELEASE.md)
+[下载 Windows 安装版](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64-setup.exe) · [便携 ZIP](https://github.com/old-zhuo/Nous/releases/download/v0.1.0/nous-windows-x64.zip) · [其他平台构建](build.md) · [版本说明](../RELEASE.md)
 
 只在可信目录中用非特权账户运行。模型凭据只填在设置里，不要发送到对话中。
 
@@ -141,7 +141,7 @@ extra = { temperature = 0.2, max_tokens = 8192 }
 
 ## 版本与更新
 
-本地构建默认不查询在线版本。用 `nous --version` 查看版本。配置发布地址后，可在「设置 → 更新」中检查、下载并校验更新。重启前请先等待本机任务完成。
+使用 `nous --version` 查看当前版本。Windows 发行版通过 [Nous 的 GitHub Releases](https://github.com/old-zhuo/Nous/releases) 查询更新。可在「设置 → 更新」中检查更新。重启前请先等待本机任务完成。
 
 ## 自定义快捷键
 
@@ -236,6 +236,91 @@ nous -H lab export SESSION_ID > handoff.md
 `NOUS_HOME` 可覆盖默认位置，建议用绝对路径。Unix 上目录须为私有（0700）。每台机器目录中的 `sessions/v2/<id>.jsonl` 保存完整对话树、工具参数、路径变更和队列；`daemon.log` 记录启动和连接错误；`desktop.json` 保存语言、主题、选中会话和阅读游标。备份时先关闭所有客户端并停止无活动任务的主机。不要把运行目录提交进 Git。
 
 连接异常先单独测试 `ssh -T -oBatchMode=yes lab-alias echo ok`。若有额外欢迎语输出到标准输出，请把它限制在交互终端中。`nous serve` 可前台运行排查；同一目录同时只允许一个主机。请求断线后若不能确认命令是否送达，先查看 `show` 或 `queue`，再决定是否重发。
+
+### 按轮查看本机任务
+
+使用同一份 `NOUS_HOME`，把 `SESSION_ID` 换成 `nous ls` 中的会话 ID。查询可以在 Host 停止后运行，只读本机已写完的日志，不能指定远程主机。
+
+```sh
+nous inspect SESSION_ID --last --json
+nous inspect SESSION_ID
+nous inspect SESSION_ID --run 1 --json
+```
+
+`--last` 查看最近一次运行或被拦下的准入。省略选择参数时按日志顺序列出所有分支上的记录。`--run` 使用首次准入的输入节点号，示例中的 `1` 仅作演示。追加成功的输入会并入该轮的 `inputs`。独立排队的输入各自开启新一轮。
+
+- `tool_calls` 和 `tool_results` 是已记录的调用和结果条数。缺少结果时，先检查任务是否已产生外部影响。
+- `attempts` 包含 Cell 主会话的聊天与摘要请求尝试。`retries` 是其中的重试次数。标题、子任务和外部执行器内部请求不计入。`request_bytes` 是 JSON 请求体字节数。`estimated_input` 是本地估算，`reported_input` 和 `reported_output` 来自模型服务。
+- `not_admitted` 表示本次未消费输入。遇到 `catalog_unavailable`，等待执行器模型目录就绪，再检查 `nous queue SESSION_ID` 并手动恢复。`unfinished` 表示暂时没有完成记录。`interrupted` 表示 Host 已在恢复时确认中断。`null` 或 `unknown` 表示无法确认。
+- 输出仅包含标识、类别、状态、时间和数值。原始会话日志仍含对话、路径和工具参数，请妥善保管。`NOUS_RUN_DIAGNOSTICS=0` 可关闭后续运行标记，不删除已有记录。
+
+### Host 工具权限和任务预算
+
+在本机运行 `nous tools --role project --json` 可查看当前配置允许的工具、来源、审批要求、默认超时和同名冲突。可选角色有 `project`、`personal`、`primary`、`explorer`、`worker` 和 `default`。该命令读取磁盘配置，不会启动扩展。标记为 `on_demand` 的历史读取工具要等本分支出现可读的成功文本结果后才会发给模型。
+
+在对应 Host 的 `config.toml` 中添加下列配置，然后运行 `nous reload`。建议先在测试项目试用。已有同名配置段时请就地编辑。
+
+```toml
+[harness]
+mode = "workspace_edit"
+deny = []
+confirm_changes = true
+
+[harness.budget]
+model_rounds = 12
+attempts = 16
+tool_calls = 30
+active_ms = 300000
+children = 3
+repeats = 3
+reported_tokens = 0
+```
+
+| 模式 | Cell 工具行为 |
+| --- | --- |
+| `observe`（默认） | 保留原有权限。记录按只读工具类别会拦截的模型调用次数，不重复执行 |
+| `read_only` | 允许工作区读取和搜索、问答及受限子任务。禁用写入、Shell、命令扩展、联网工具和跨会话工具 |
+| `workspace_edit` | 在只读基础上允许工作区内写入和编辑 |
+| `trusted` | 按原有身份和显式规则开放命令等能力。Shell 使用 Host 账户权限 |
+
+- `deny` 按工具名拒绝。修改策略后已有请求的授权会重新检查。开启 `confirm_changes` 后，模型的写入、编辑、Shell 和命令扩展逐项请求批准。选 `Allow once` 仅授权当前调用。子任务不得自行批准，自动上下文扩展会停用。请先核实本机扩展定义，命令原文不会复制到模型上下文。用户显式 Shell 和手动面板操作仍受模式及禁用清单约束。
+- 这些规则约束 Host 工具分发。系统初始化、项目说明加载、模型服务、进程本身和其他应用不属于文件沙箱。配置受限模式、禁用清单、确认或预算后，无法保证限制的原生执行器不可选。切换配置前请先处理正在运行的任务。
+- 每次从队列接收新输入时分配额度。当前轮追加和子任务共享额度。数值为 0 或省略时不加该项限制。启用任一预算会关闭本轮自动标题请求和跨会话委派。相同工具、参数和结果连续达到 `repeats` 后，下一次相同调用会暂停。需要轮询时可将该项设为 0。
+- `active_ms` 按实际经过的活跃时间计算。主任务等待问答或审批且所有子任务都已停止时才暂停计时。只要还有子任务运行，就继续计时，多个子任务重叠的时段只算一次。网络等待也计入。超时会撤销待答问题，保留后续排队输入。
+- 启用 `reported_tokens` 后，实报用量到达 80%（向上取整）、达到或超过上限时，主任务会在安全位置提示，同一档位只提醒一次。审批期间子任务的提示推迟到审批结束。已发出的请求可能超额。保留已返回的最终答案，若还需发起模型请求则暂停。该项无法保证费用硬上限。
+- `nous inspect SESSION_ID --last --json` 中的 `budget` 汇总父子任务。查看 `stopped_by`、`missing_usage`、`missing_cache` 和 `finalized`。在 `activity` 中，`paused_ms` 为纯等待，`overlap_ms` 为等待与子任务重叠的时间，`child_active_ms` 为至少一个子任务运行的时间。不要把这些时间直接加到 `active_ms` 上。旧日志可能没有并发明细。
+- 查看 `budget.token_status` 中的剩余额度 `remaining_tokens`、超出量 `over_by`、未结算请求数 `pending_attempts` 和用量完整性 `usage_complete`。有未结算请求、回执缺失或旧记录无法确认用量时，余额显示为 `null`，已知达到上限时显示 0。强制中断可能丢失最后一次回执，缓存缺失和原生执行器的末次用量均不足以推算完整账单。
+- 超额后先核对已完成的工作。如需增加额度，修改配置并运行 `nous reload`。用 `nous queue SESSION_ID` 查看剩余输入。有排队项时用 `nous resume SESSION_ID` 恢复队列，没有时用 `nous send SESSION_ID "继续处理剩余工作"` 发起下一轮。此前已消费的请求不会自动重发。
+
+### 查看执行器能力和交接记录
+
+运行 `nous agents` 主动探测 Pi、Codex 和 Claude Code。Host 会逐个发布完成的结果，其他会话可以先选用已就绪的执行器。每个执行器的 25 秒等待预算包含查找安装来源的时间。查找最多等 5 秒，每个候选的协议探测最多等 20 秒。查找超时后请检查安装路径或网络盘，再重新探测。超时表示本次没有确认安装情况。系统底层读取可能仍在结束，迟到结果不会写回。更新安装来源或重载配置会使对应的旧结果失效。
+
+- 在 `[harness]` 中设置 `native_idle_seconds` 可调整原生执行器等待下一条完整协议消息的时限。默认 1,800 秒，0 表示关闭。等待你回答问题和审批的时间不计入。长时间静默的工具也可能触发超时，执行此类任务前请调高时限。持续发送消息的任务可以运行更久。
+- Codex 审批必须匹配本次线程和轮次。审批先到时，拒绝可以直接送达，允许操作须等启动回执确认轮次。无法及时核实时会拒绝，缺少范围的表单和输入请求不会传递答案。
+- 任务发出后手动停止、断线或静默超时且没有最终回执时，操作显示为 `unknown`。请按下文检查实际影响后使用 `nous review`。检查之前，Host 保留队列并阻止继续执行。
+
+- 在每个执行器的 `runtime` 中查看 `installed`、`protocol`、`catalog_ready`、`authentication` 和 `availability`。发现账号仅说明本地存在账号信息。实际可用性还受服务状态、会话选择和权限约束。旧 Host 可能只返回 `features`。
+- `runtime.capabilities` 会列出恢复会话、历史交接、运行中追加、附件、审批、压缩、取消、用量、子任务和 Host 额度的支持情况及原因。原生执行器不能保证执行 Host 的限制，因此配置受限策略后会被禁用。
+- 用 `nous set SESSION_ID model MODEL_NAME` 修改下一轮执行器，再发送任务。执行中的任务仍使用原来的执行器。切换不会批准此前的写入，旧附件需要重新添加。原生会话标识仅用于同一执行器恢复，Pi 会话文件丢失时改用公开历史。
+- 运行 `nous inspect SESSION_ID --last --json`，查看 `runs[0].handoff`。跨执行器交接时，`from`、`to` 和 `mode` 记录交接方向与恢复方式。`goal` 和 `latest_request` 是历史输入节点，`returned_tools`、`reported_changes`、`needs_review` 分别列出已返回、报告修改和待核对的节点编号，每类最多保留最近 8 条。用 `nous show SESSION_ID` 对照原文。遇到摘要、内容截断或文件变化，应先复核当前工作区。
+- Windows 的 Host 和每个原生任务分别使用作业对象。探测进程、原生执行器和工具 Shell 在创建时继承 Host 作业，之后再加入各自的任务作业。任务结束会回收相应进程树。Host 退出时，仍在其作业中的子进程也会退出。若系统策略不允许建立监管，Host 仍可查看日志，相关外部任务会提示错误。Unix 使用进程组清理正常取消及超时，Host 被强制结束、子进程独立建组等情况需要另行检查。已完成的文件修改不会自动回滚。
+
+### 核对中断的操作
+
+重启 Host 后，用 `nous inspect SESSION_ID --json` 检查 `unresolved` 和各轮的 `operations`。运行中的操作也可能尚无回执，先用 `nous show SESSION_ID` 确认会话已经停止。日志中的 `returned` 和 `failed` 记录调用返回情况，失败仍可能留下部分外部影响。
+
+1. 对照操作编号、类别、节点和工具记录，检查实际文件、进程或远端收件回执。只有起始记录时无法确认是否执行。暂时无法确认就保留待核对状态。
+2. 确认结果后运行 `nous review SESSION_ID OPERATION_ID`，每个编号单独核对。该命令仅标记为 `reviewed`，不会重做、回滚或启动队列。
+3. 所有待核对项处理后，再决定是否恢复队列或发送后续任务。不要切换到旧版 Host 绕过核对。旧版可以读取日志，但无法实施新限制。
+
+关闭 `NOUS_RUN_DIAGNOSTICS` 不会关闭操作保护。长日志的按轮查询优先使用日志内偏移量，缺失或不合用时回退顺序读取。`scan_bytes` 表示定位后顺序扫描的区间，不含读取头部和查找偏移的开销。
+
+### 项目文本读取引用
+
+启动 Host 前设置 `NOUS_PROJECT_EVIDENCE=1`，可让 Cell 项目会话在同一个可见上下文中，只保留大于 128 字节的相同成功文本读取的第一份正文。后续结果保留自己的节点号。工具仍会真正读文件，每份原始结果也仍会写入历史。模型可通过 `read_evidence` 分页查看当前分支上的历史文本，每次至多 8,192 字节。需要确认磁盘现状时仍应重新读取文件。
+
+此项默认关闭。已有同名工具扩展时保留扩展，项目引用自动停用。设置为 `0` 或移除变量即可回退。两个开关均由 Host 进程读取，切换前先等待任务结束并重启对应的 Host。修改已连接的 CLI 进程环境不会改变正在运行的 Host。
 
 ### 记忆、上下文和使用情况
 

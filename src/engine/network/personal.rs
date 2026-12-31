@@ -7,6 +7,7 @@ use base64::Engine as _;
 use tokio::time::timeout;
 mod access;
 mod follow;
+mod verification;
 
 use crate::delegation::endpoint;
 fn task_id(source: &str, key: &str) -> String {
@@ -33,11 +34,33 @@ fn title(args: &Value, default: &str) -> String {
 }
 fn summary(t: &Task) -> Value {
     let mut v = json!({"task":t.id,"host":t.host,"session":t.session,"state":t.state,"wake":t.wake,"title":t.title});
+    v["delivery_status"] = json!(t.delivery_status());
+    v["verification_status"] = json!(t.verification_status());
+    if !t.artifacts.is_empty() {
+        v["artifacts"] = json!(t.artifacts);
+    }
+    if t.delivery_status() == "delivered" && t.artifact_digest.is_empty() {
+        v["verification_gap"] = json!(if t.artifacts.is_empty() {
+            "no_declared_files"
+        } else {
+            "missing_artifact_evidence"
+        });
+    }
+    if !t.acceptance.is_empty() {
+        v["acceptance"] = json!(t.acceptance);
+    }
+    if let Some(check) = &t.verification {
+        v["verification"] = json!({"command_node":check.command_node,"output_node":check.output_node,
+            "exit_code":check.exit_code,"checked_at":check.checked_at});
+        v["verifier"] = json!("operator_shell");
+    }
     if !t.group.is_empty() {
         v["group"] = json!(t.group);
     }
     if t.finished() {
         v["node"] = json!(t.node);
+        v["delivery_head"] = json!(t.delivery_head);
+        v["delivery_branch"] = json!(t.delivery_branch);
         v["result"] = json!(t.result);
         if t.base.is_some() || t.delivery.is_some() {
             v["base"] = json!(t.base);
@@ -75,6 +98,9 @@ impl Engine {
     /// This entry point is only available on the operator protocol. A model
     /// cannot submit a nested request or choose its own sender via Peer.
     pub(in crate::engine) async fn coordinate(&self, request: Coordination) -> Result<Reply> {
+        if request.name == "verify_task" {
+            return self.verify_task(request).await;
+        }
         self.local_coordination(request, None, vec![]).await
     }
     pub(super) async fn local_coordination(
@@ -203,6 +229,9 @@ impl Engine {
                     json!({"session":id,"head":s.head,"branch":s.branch,"state":s.state,"entries":entries}),
                 ));
             }
+            "check_receipt" if token.is_none() => {
+                return self.check_receipt(&source, &mid, &args).await;
+            }
             "status" => {
                 let st = self.lock();
                 let keys: Vec<(String, String)> = serde_json::from_value(args)?;
@@ -254,36 +283,56 @@ impl Engine {
             )
         };
         let project = path.clone();
-        let (init, base) = tokio::task::spawn_blocking(move || -> Result<_> {
-            if guarded {
-                Scope::new(&config).project(&project, false)?;
-            }
-            let init = if start {
-                let dir = project_path(&project)?;
-                ensure!(
-                    dir.canonicalize()?
-                        != PathBuf::from(personal_path()?)
-                            .canonicalize()
-                            .unwrap_or_else(|_| home().join("personal")),
-                    "Select a development workspace"
-                );
-                Some(context::Initialization::new(&project, &config.instructions))
-            } else {
-                None
-            };
-            Ok((init, workspaces::git(&project)))
-        })
-        .await??;
+        let files_to_check = artifacts::parse(&args)?;
+        ensure!(
+            files_to_check.is_empty() || config.harness.task_verification != Some(false),
+            "Target verification disabled"
+        );
+        let observe = message.is_empty();
+        let (init, base, artifacts, artifact_digest) =
+            tokio::task::spawn_blocking(move || -> Result<_> {
+                if guarded {
+                    Scope::new(&config).project(&project, false)?;
+                }
+                let init = if start {
+                    let dir = project_path(&project)?;
+                    ensure!(
+                        dir.canonicalize()?
+                            != PathBuf::from(personal_path()?)
+                                .canonicalize()
+                                .unwrap_or_else(|_| home().join("personal")),
+                        "Select a development workspace"
+                    );
+                    Some(context::Initialization::new(&project, &config.instructions))
+                } else {
+                    None
+                };
+                let digest = if observe {
+                    artifacts::stamp(&project, &files_to_check).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                Ok((init, workspaces::git(&project), files_to_check, digest))
+            })
+            .await??;
         let mut st = self.lock();
         ensure!(
-            !guarded || epoch == st.config_epoch,
+            (!guarded && artifacts.is_empty()) || epoch == st.config_epoch,
             "Host configuration changed; retry"
         );
         if let Some(token) = token {
             st.sender(token)?;
         }
         ensure!(!self.shutdown.is_cancelled(), "Host stopping");
-        let envelope=json!({"personal":true,"from":source,"agent":agent,"message_id":mid,"chain":[source],"message":message,"base":base}).to_string();
+        let intent = args["_intent"].as_str().unwrap_or_default();
+        if let Some(previous) = st.store.receipt(&id, &mid) {
+            ensure!(
+                (previous.source.is_empty() || previous.source == source)
+                    && (previous.signature.is_empty() || previous.signature == intent),
+                "Key reused for different delegation"
+            );
+        }
+        let envelope=json!({"personal":true,"from":source,"agent":agent,"message_id":mid,"chain":[source],"message":message,"base":base,"intent":args["_intent"],"artifacts":artifacts}).to_string();
         if let Some(init) = init {
             let (catalog, _, agents) = st.registry.catalog(&self.providers, &st.config);
             let _gate = self
@@ -340,8 +389,23 @@ impl Engine {
                 "Workspace or branch changed; review before sending"
             );
             if message.is_empty() {
-                st.store.observe(&id, &mid, base)?;
+                st.store.observe(
+                    &id,
+                    Task {
+                        id: mid.clone(),
+                        base,
+                        source,
+                        signature: intent.into(),
+                        artifacts,
+                        artifact_digest,
+                        ..Default::default()
+                    },
+                )?;
             } else if !st.store.received(&id, &mid, message)? {
+                ensure!(
+                    st.store.receipt(&id, &mid).is_none(),
+                    "Key already used for observation"
+                );
                 let mode = if args["mode"] != "follow" && st.can_steer(&id)? {
                     "peer_steer"
                 } else {
@@ -519,6 +583,10 @@ impl Engine {
                 .take(limit)
                 .map(|t| {
                     let mut v = summary(t);
+                    if t.source != source {
+                        v.as_object_mut().unwrap().remove("acceptance");
+                        v.as_object_mut().unwrap().remove("artifacts");
+                    }
                     v["owner"] = json!(t.source);
                     v["path"] = json!(t.path);
                     v
@@ -647,19 +715,39 @@ impl Engine {
                 tokio::task::spawn_blocking(move || attachments::validate(files)).await??
             }
         };
+        let acceptance = match args.get("acceptance") {
+            None => String::new(),
+            Some(v) => {
+                let text = v.as_str().context("Expected acceptance text")?.trim();
+                ensure!(
+                    !text.is_empty() && text.len() <= 1024,
+                    "Invalid acceptance criteria"
+                );
+                intent = json!([intent, text]);
+                text.to_owned()
+            }
+        };
+        let artifacts = artifacts::parse(&args)?;
+        if !artifacts.is_empty() {
+            intent = json!([intent, artifacts]);
+        }
         let signature = context::fingerprint(&intent.to_string());
         let wait = args["wait"].as_u64().unwrap_or_default().min(110);
         let mut send = true;
+        let mut reconcile = false;
         {
             let mut st = self.lock();
             let depth = st.sender(token)?.1.depth;
             let s = st.store.get(source)?;
             if let Some(t) = st.store.task(source, &id) {
                 ensure!(
-                    signature == t.signature && t.endpoint == endpoint(&host),
+                    signature == t.signature
+                        && t.endpoint == endpoint(&host)
+                        && t.branch == s.branch,
                     "Key reused for different delegation"
                 );
-                send = matches!(t.state.as_str(), "unknown" | "offline");
+                send = false;
+                reconcile = matches!(t.state.as_str(), "unknown" | "offline");
             } else {
                 let mut t = Task {
                     id: id.clone(),
@@ -668,7 +756,7 @@ impl Engine {
                     host: host.name.clone(),
                     endpoint: endpoint(&host),
                     path: args["workspace"].as_str().unwrap_or_default().into(),
-                    session: target,
+                    session: target.clone(),
                     title: title(
                         &args,
                         if message.is_empty() {
@@ -686,7 +774,9 @@ impl Engine {
                     branch: s.branch,
                     started: now(),
                     depth,
-                    signature,
+                    signature: signature.clone(),
+                    acceptance,
+                    artifacts,
                     ..Task::default()
                 };
                 st.configure_follow_up(&mut t, &args)?;
@@ -696,7 +786,23 @@ impl Engine {
                 st.rev += 1;
             }
         }
-        if send {
+        if reconcile {
+            // A missing acknowledgement cannot distinguish a lost request from
+            // a lost reply. A retry of this key is read-only even after restart.
+            packet.name = "status".into();
+            packet.args = json!([[target, id]]);
+            let r = timeout(
+                Duration::from_secs(30),
+                self.route(&host, packet, Some(token), vec![]),
+            )
+            .await
+            .context("Receipt lookup timed out")??;
+            let [receipt]: [Option<Task>; 1] = serde_json::from_str(&r.text)?;
+            if let Some(receipt) = receipt {
+                self.lock().update_task(source, &id, Some(receipt), false)?;
+            }
+        } else if send {
+            args["_intent"] = json!(signature);
             packet.message_id = id.clone();
             packet.args = args.take();
             match self.route(&host, packet, Some(token), files).await {
@@ -707,6 +813,9 @@ impl Engine {
                 Err(e) => {
                     if host.ssh.is_empty() || e.is::<transport::Rejected>() {
                         let failed = Task {
+                            id: id.clone(),
+                            session: target,
+                            source: source.into(),
                             state: "failed".into(),
                             result: clip(&e.to_string(), 512),
                             ..Task::default()

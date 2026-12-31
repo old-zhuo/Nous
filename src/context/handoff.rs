@@ -53,7 +53,7 @@ impl Excerpt {
     }
 }
 
-pub(super) fn render(entries: &[Entry], budget: u64) -> String {
+pub(super) fn render(entries: &[Entry], budget: u64, originals: &continuity::Originals) -> String {
     let mut transcript = Excerpt::new(budget as usize);
     let cut = entries.len();
     let per = (budget as usize / cut.max(1)).clamp(100, 48000);
@@ -61,7 +61,7 @@ pub(super) fn render(entries: &[Entry], budget: u64) -> String {
         let delivered = chat_messages(e);
         let mut detail = match &delivered {
             Some(messages) => messages.join("\n\n"),
-            None => e.text.clone(),
+            None => originals.get(&e.id).unwrap_or(&e.text).clone(),
         };
         for update in e.data["context"].as_array().into_iter().flatten() {
             detail.push('\n');

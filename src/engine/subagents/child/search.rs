@@ -70,6 +70,13 @@ impl Scan<'_> {
                 self.skipped.unreadable += 1;
                 continue;
             };
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 {
+                    continue;
+                }
+            }
             if meta.is_dir() {
                 self.enqueue(&path, &mut stack)?;
             } else if meta.is_file() && !self.scan_file(&path, meta.len())? {

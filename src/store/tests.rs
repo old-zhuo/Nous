@@ -13,6 +13,36 @@ fn session() -> Result<(tempfile::TempDir, Store, String)> {
     Ok((dir, store, id))
 }
 #[test]
+fn handoff_does_not_promote_review_or_legacy_receipts_to_success() -> Result<()> {
+    use crate::diagnostics::Executor;
+    let (dir, mut store, id) = session()?;
+    store.push(&id, "user", "private goal", json!({"executor":"cell"}))?;
+    store.push(&id, "tool", "legacy", json!({"name":"write"}))?;
+    store.push(
+        &id,
+        "tool",
+        "written",
+        json!({"name":"write","failed":false}),
+    )?;
+    store.push(&id, "tool", "failed", json!({"name":"edit","failed":true}))?;
+    store.push(&id, "user", "continue", json!({"executor":"cell"}))?;
+    let op = store.begin_operation(&id, operations::Kind::Native, None, false)?;
+    assert!(store.cleared(&id).is_err());
+    store.review(&id, op.id)?;
+    drop(store);
+    let store = Store::at(dir.path())?;
+    store.cleared(&id)?;
+    let data = json!(
+        store
+            .transfer_report(&id, Executor::Pi, false, false)?
+            .unwrap()
+    );
+    assert_eq!(data["needs_review"], json!([5, 4, 2]));
+    assert_eq!(data["reported_changes"], json!([3]));
+    assert!(!data.to_string().contains("private goal"));
+    Ok(())
+}
+#[test]
 fn deleting_a_session_requires_a_current_idle_log_and_survives_restart() -> Result<()> {
     let (dir, mut store, id) = session()?;
     let other = store.create(
@@ -258,6 +288,11 @@ fn large_session_index_and_delta() -> Result<()> {
     let mut f = std::io::BufWriter::new(File::options().append(true).open(&path)?);
     for seq in 1..=5000 {
         f.write_all(&encode(&Record {
+            delivery_files: Default::default(),
+            operation: None,
+            seek: None,
+            boundary: false,
+            run: vec![],
             seq,
             metrics: None,
             at: seq,
@@ -485,7 +520,13 @@ fn observer_distinguishes_interruption_drop_and_subsequent_work() -> Result<()> 
     let first = json!({"from":"home","personal":true,"message_id":"first","message":"do this"});
     store.enqueue(&id, first.to_string(), "peer".into(), vec![], None)?;
     store.admit(&id, false, json!({"executor":"cell"}))?;
-    store.observe(&id, "review", None)?;
+    store.observe(
+        &id,
+        Task {
+            id: "review".into(),
+            ..Default::default()
+        },
+    )?;
     let later = json!({"from":"home","personal":true,"message_id":"later","message":"also this"});
     store.enqueue(&id, later.to_string(), "peer".into(), vec![], None)?;
     store.drop_pending(&id, 2)?;
@@ -1047,6 +1088,23 @@ async fn attachment_only_handoff_is_public_but_not_a_read_grant() -> Result<()> 
     Ok(())
 }
 
+#[test]
+fn handoff_keeps_latest_request_before_long_trailing_outputs() -> Result<()> {
+    let (_dir, mut store, id) = session()?;
+    store.push(&id, "user", "original goal", Value::Null)?;
+    store.push(&id, "user", "latest constraint", Value::Null)?;
+    for _ in 0..24 {
+        store.push(&id, "output", &"x".repeat(400), Value::Null)?;
+    }
+    store.push(&id, "user", "current", Value::Null)?;
+    let (plan, omitted) = store.handoff(&id, 0, 512)?;
+    let history = plan.load(|_| {})?;
+    assert!(omitted && history.len() < 26);
+    assert_eq!(history[0].text, "original goal");
+    assert_eq!(history[1].text, "latest constraint");
+    assert!(!history.iter().any(|e| e.text == "current"));
+    Ok(())
+}
 #[test]
 fn attachment_only_handoff_is_budgeted_and_respects_cursor() -> Result<()> {
     let (dir, mut store, id) = session()?;

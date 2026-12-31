@@ -4,6 +4,14 @@ use super::*;
 use std::{path::Path, time::Instant};
 mod search;
 use search::search;
+pub(in crate::engine) fn search_workspace(
+    root: &Path,
+    path: PathBuf,
+    query: &str,
+    cancel: &CancellationToken,
+) -> Result<String> {
+    search(root, path, query, cancel)
+}
 
 pub(super) fn resolve(
     engine: &Engine,
@@ -56,71 +64,32 @@ fn select(
     Ok(selected)
 }
 
+use tools::catalog::{Scope, WorkspaceTool};
 #[derive(Clone, Copy)]
-enum Role {
-    Explorer,
-    Worker,
-    Default,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum WorkspaceTool {
-    Read,
-    Search,
-    Write,
-    Edit,
-    Shell,
-}
+struct Role(Scope);
 
 impl Role {
     fn parse(name: &str) -> Result<Self> {
-        match name {
-            "explorer" => Ok(Self::Explorer),
-            "worker" => Ok(Self::Worker),
-            "default" => Ok(Self::Default),
-            _ => anyhow::bail!("Unknown sub-agent role"),
-        }
+        Ok(Self(Scope::child(name)?))
     }
-
     fn prompt(self) -> &'static str {
-        match self {
-            Self::Explorer => {
+        match self.0 {
+            Scope::Explorer => {
                 "Read-only explorer. Trace the relevant code and documentation. Return concise findings with paths, line numbers, evidence and remaining uncertainties. Never modify files."
             }
-            Self::Worker => {
+            Scope::Worker => {
                 "Implementation worker. Own only the assigned changes. Check current files before editing, preserve concurrent work, run targeted tests and report changed paths, verification and blockers."
             }
-            Self::Default => {
+            _ => {
                 "Independent generalist. Analyze the assigned problem, check assumptions and compare alternatives. Make changes only when requested. Report conclusions, evidence and trade-offs."
             }
         }
     }
-
     fn tool(self, name: &str) -> Option<WorkspaceTool> {
-        use WorkspaceTool::*;
-        match name {
-            "read" => Some(Read),
-            "search" => Some(Search),
-            _ if matches!(self, Self::Explorer) => None,
-            "edit" => Some(Edit),
-            "write" => Some(Write),
-            "shell" => Some(Shell),
-            _ => None,
-        }
+        self.0.workspace(name)
     }
-
     fn definitions(self, cfg: &Config) -> Vec<Value> {
-        let mut defs = tools::scoped(cfg, peer::Identity::SubAgent);
-        defs.retain(|d| {
-            d["function"]["name"]
-                .as_str()
-                .is_some_and(|name| name != "search" && self.tool(name).is_some())
-        });
-        defs.push(json!({"type":"function", "function":{
-            "name":"search", "description":"Search workspace paths and UTF-8 lines for literal case-sensitive text. Optional path (default .) narrows the search. Skips symlinks, build and dependency directories and files over 2 MiB.",
-            "parameters":{"type":"object","properties":{"path":{"type":"string"},"query":{"type":"string","minLength":1,"maxLength":256}},"required":["query"]}
-        }}));
-        defs
+        self.0.schemas(cfg, false)
     }
 }
 
@@ -156,6 +125,7 @@ fn workspace_path(session: &Session, file: &str, create: bool) -> Result<PathBuf
 }
 
 struct Workspace {
+    write_paths: Option<Vec<String>>,
     session: Session,
     cfg: Config,
     role: Role,
@@ -177,12 +147,34 @@ impl Workspace {
             .context("Tool denied for this sub-agent")?;
         let mut args: Value = serde_json::from_str(&call.arguments)?;
         ensure!(args.is_object(), "Expected tool arguments");
+        ensure!(
+            self.write_paths.is_none() || tool != WorkspaceTool::Shell,
+            "Shell unavailable for a file-scoped worker"
+        );
         if tool != WorkspaceTool::Shell {
             let file = match args.get("path") {
                 None if tool == WorkspaceTool::Search => ".",
                 _ => args["path"].as_str().context("Missing path")?,
             };
-            let path = workspace_path(&self.session, file, tool == WorkspaceTool::Write)?;
+            let scoped_write = self.write_paths.is_some()
+                && matches!(tool, WorkspaceTool::Write | WorkspaceTool::Edit);
+            if scoped_write {
+                ensure!(
+                    self.write_paths
+                        .as_ref()
+                        .is_some_and(|paths| paths.iter().any(|p| p == file)),
+                    "Outside worker write_paths"
+                );
+            }
+            let path = if self.cfg.harness.strict() || scoped_write {
+                tools::policy::checked_path(
+                    Path::new(&self.session.path),
+                    file,
+                    tool == WorkspaceTool::Write,
+                )?
+            } else {
+                workspace_path(&self.session, file, tool == WorkspaceTool::Write)?
+            };
             if tool == WorkspaceTool::Search {
                 let query = args["query"].as_str().context("Missing query")?.to_owned();
                 let root = PathBuf::from(&self.session.path);
@@ -229,9 +221,34 @@ impl Workspace {
             })
         });
         progress(String::new());
-        let result = self.execute(call, &ctx.cancel, progress).await;
+        let live = ctx.engine.lock().config.harness.clone();
+        let scope = self.role.0;
+        let effect = scope.effect(&self.cfg, &call.name);
+        let mut operation = None;
+        let result = if live != ctx.policy
+            || self.role.tool(&call.name).is_none()
+            || !live.permits(scope, &call.name, effect)
+            || !self.cfg.harness.permits(scope, &call.name, effect)
+        {
+            Err(anyhow::anyhow!("Tool denied for this sub-agent by policy"))
+        } else {
+            budget::tool(&call.name, &call.arguments)?;
+            if let Some(kind) = OpKind::tool(effect, &call.name) {
+                let mut st = ctx.engine.lock();
+                ensure!(
+                    st.config.harness == ctx.policy && !ctx.cancel.is_cancelled(),
+                    "Policy changed or cancelled"
+                );
+                operation = Some(st.store.begin_operation(&ctx.parent, kind, None, true)?);
+            }
+            self.execute(call, &ctx.cancel, progress).await
+        };
         let failed = result.is_err();
-        let (text, image, kind) = result.unwrap_or_else(|e| (format!("Error: {e:#}"), None, None));
+        let (mut text, image, kind) =
+            result.unwrap_or_else(|e| (format!("Error: {e:#}"), None, None));
+        if budget::outcome(call, &text) {
+            text.push_str("\n[Repeat limit reached. Review this result.]");
+        }
         let mut entry = Entry {
             at: now(),
             kind: "tool".into(),
@@ -243,6 +260,12 @@ impl Workspace {
             entry.data["file_kind"] = json!(kind)
         }
         ctx.record(entry.clone())?;
+        if let Some(op) = operation {
+            ctx.engine
+                .lock()
+                .store
+                .end_operation(&ctx.parent, op, failed)?;
+        }
         if let Some(url) = image {
             entry.data["images"] = json!([url]);
         }
@@ -273,8 +296,15 @@ pub(super) async fn run(
 ) -> Result<String> {
     let role = Role::parse(role)?;
     let mut cfg = engine.lock().config.clone();
+    ensure!(
+        cfg.harness == ctx.policy,
+        "Policy changed before sub-agent start"
+    );
     cfg.extensions.clear();
-    let defs = role.definitions(&cfg);
+    let mut defs = role.definitions(&cfg);
+    if ctx.write_paths.is_some() {
+        defs.retain(|d| d["function"]["name"] != "shell");
+    }
     let mut cwd = workspace(&session);
     cwd.path = Path::new(&cwd.path)
         .canonicalize()?
@@ -292,7 +322,15 @@ pub(super) async fn run(
         root["content"].as_str().unwrap_or_default(),
         role.prompt()
     ));
+    if let Some(paths) = &ctx.write_paths {
+        root["content"] = json!(format!(
+            "{}\nOnly these workspace-relative paths are writable (data): {}. Shell disabled.",
+            root["content"].as_str().unwrap_or_default(),
+            json!(paths)
+        ));
+    }
     let workspace = Workspace {
+        write_paths: ctx.write_paths.clone(),
         session: cwd,
         cfg,
         role,
@@ -309,6 +347,9 @@ pub(super) async fn run(
         ensure!(!ctx.cancel.is_cancelled(), "cancelled");
         for text in ctx.take_inbox(round == MAX_ROUNDS)? {
             input(ctx, &mut fork, text)?;
+        }
+        if engine.lock().config.harness != ctx.policy {
+            defs.clear();
         }
         let plan = context::project(&fork, &model, &root, &defs, false, pressure)?;
         let compact = plan.compact;
@@ -444,8 +485,13 @@ mod tests {
             ..Default::default()
         };
         assert!(Role::parse("admin").is_err());
-        for role in [Role::Worker, Role::Default, Role::Explorer] {
+        for role in [
+            Role(Scope::Worker),
+            Role(Scope::Default),
+            Role(Scope::Explorer),
+        ] {
             let w = Workspace {
+                write_paths: None,
                 session: super::workspace(&parent),
                 cfg: Config::parse(TEMPLATE)?,
                 role,
@@ -458,7 +504,7 @@ mod tests {
                 .map(|d| d["function"]["name"].as_str().unwrap())
                 .collect();
             let mut expected = vec!["read", "search"];
-            if !matches!(role, Role::Explorer) {
+            if !matches!(role.0, Scope::Explorer) {
                 expected.extend(["write", "edit", "shell"]);
             }
             assert_eq!(names.len(), expected.len());
@@ -504,7 +550,7 @@ mod tests {
                 json!({"path":"MEMORY.md","content":"public\nmatch here"}),
             )
             .await;
-            if matches!(role, Role::Explorer) {
+            if matches!(role.0, Scope::Explorer) {
                 assert!(write.is_err());
                 assert!(
                     invoke(
@@ -529,6 +575,35 @@ mod tests {
                     .contains("MEMORY.md:2: match here")
             );
         }
+        let scoped = Workspace {
+            write_paths: Some(vec!["allowed.txt".into()]),
+            session: super::workspace(&parent),
+            cfg: Config::parse(TEMPLATE)?,
+            role: Role(Scope::Worker),
+            vision: false,
+        };
+        for (name, args, ok) in [
+            ("write", json!({"path":"allowed.txt","content":"v1"}), true),
+            (
+                "edit",
+                json!({"path":"allowed.txt","old":"v1","new":"v2"}),
+                true,
+            ),
+            ("write", json!({"path":"other.txt","content":"bad"}), false),
+            (
+                "edit",
+                json!({"path":"MEMORY.md","old":"public","new":"bad"}),
+                false,
+            ),
+            ("shell", json!({"command":"echo bad"}), false),
+        ] {
+            let result = scoped
+                .execute(&call(name, args), &cancel, progress.clone())
+                .await;
+            assert_eq!(result.is_ok(), ok, "{name}: {:?}", result.err());
+        }
+        assert_eq!(fs::read_to_string(workspace.join("allowed.txt"))?, "v2");
+        assert!(!workspace.join("other.txt").exists());
         cancel.cancel();
         assert!(search(&workspace, workspace.clone(), "match", &cancel).is_err());
         Ok(())

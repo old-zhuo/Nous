@@ -1,6 +1,7 @@
 //! The session lock protects admission and release of a single queue owner.
 //! An admitted turn can wait on models, tools or children without this lock.
 use super::*;
+use crate::diagnostics::{Mark, Reason};
 use futures_util::FutureExt;
 
 struct Admission {
@@ -13,22 +14,40 @@ struct Admission {
 enum Exit {
     Drained,
     Cancelled,
-    Blocked(String),
-    Failed(String),
+    Blocked(String, Reason),
+    Failed(String, Reason, Option<(i32, artifacts::Stamps)>),
 }
 impl Exit {
     fn state(&self) -> &'static str {
         match self {
             Self::Drained => "idle",
-            Self::Cancelled | Self::Blocked(_) => "stopped",
-            Self::Failed(_) => "failed",
+            Self::Cancelled | Self::Blocked(..) => "stopped",
+            Self::Failed(..) => "failed",
         }
+    }
+    fn reason(&self) -> Reason {
+        match self {
+            Self::Drained => Reason::Completed,
+            Self::Cancelled => Reason::StoppedByUser,
+            Self::Blocked(_, reason) | Self::Failed(_, reason, _) => *reason,
+        }
+    }
+    fn failed(err: anyhow::Error) -> Self {
+        let reason = if err.is::<runtime::Disconnected>() {
+            Reason::ExternalDisconnected
+        } else {
+            Reason::Failed
+        };
+        let code = err
+            .downcast_ref::<tools::ShellFailure>()
+            .map(|failure| (failure.0, failure.2.clone()));
+        Self::Failed(format!("{err:#}"), reason, code)
     }
     fn after(result: Result<()>, cancelled: bool) -> Option<Self> {
         if cancelled {
             Some(Self::Cancelled)
         } else {
-            result.err().map(|err| Self::Failed(format!("{err:#}")))
+            result.err().map(Self::failed)
         }
     }
 }
@@ -95,26 +114,32 @@ impl State {
             return Err(Exit::Cancelled);
         }
         // If the queue drained, a catalog change cannot turn success into failure.
-        let failed = |e: anyhow::Error| Exit::Failed(format!("{e:#}"));
-        if self.store.next_pending(id).map_err(failed)?.is_none() {
-            return Err(Exit::Drained);
-        }
+        let failed = Exit::failed;
+        let shell = self
+            .store
+            .next_pending(id)
+            .map_err(failed)?
+            .ok_or(Exit::Drained)?
+            .mode
+            == "shell";
         self.check_delivery(id)
-            .map_err(|e| Exit::Blocked(e.to_string()))?;
+            .map_err(|e| Exit::Blocked(e.to_string(), Reason::DeliveryBlocked))?;
         let selection = self.selection(providers, id).map_err(|e| {
             if e.is::<runtime::CatalogNotReady>() {
-                Exit::Blocked(e.to_string())
+                Exit::Blocked(e.to_string(), Reason::CatalogUnavailable)
             } else {
                 failed(e)
             }
         })?;
         let item = self
             .store
-            .admit(id, false, selection.metadata())
+            .admit(id, false, selection.admission_metadata(shell))
             .map_err(failed)?
             .ok_or(Exit::Drained)?;
         let anchor = self.store.get(id).map_err(failed)?.head;
         let run = self.runs.get_mut(id).expect("owned session");
+        run.policy = self.config.harness.clone();
+        run.budget = budget::Budget::new(run.policy.budget.clone(), run.cancel.clone());
         run.bind(&item, &selection, anchor);
         Ok(Admission {
             item,
@@ -123,8 +148,18 @@ impl State {
         })
     }
 
-    fn finalize(&mut self, id: &str, exit: Exit, delivery: Option<GitVersion>, started: bool) {
+    fn finalize(&mut self, id: &str, exit: Exit, delivery: artifacts::Delivery, started: bool) {
         let run = self.runs.remove(id).expect("session finalized twice");
+        if !started
+            && exit != Exit::Drained
+            && diagnostics::enabled()
+            && let Ok(Some(p)) = self.store.next_pending(id)
+        {
+            run.meter.mark(Mark::Blocked {
+                queue: p.id,
+                reason: exit.reason(),
+            });
+        }
         if started
             && let Some(partial) = run.partial(exit == Exit::Cancelled)
             && let Err(e) = self.store.append(id, partial)
@@ -135,11 +170,17 @@ impl State {
             Exit::Drained => None,
             Exit::Cancelled if !started => None,
             Exit::Cancelled => Some(("notice", "Stopped by user")),
-            Exit::Blocked(message) => Some(("notice", message.as_str())),
-            Exit::Failed(message) => Some(("error", message.as_str())),
+            Exit::Blocked(message, _) => Some(("notice", message.as_str())),
+            Exit::Failed(message, ..) => Some(("error", message.as_str())),
+        };
+        let data = match &exit {
+            Exit::Failed(_, _, Some((code, files))) => {
+                json!({"shell_exit":code,"checked_deliveries":files})
+            }
+            _ => Value::Null,
         };
         if let Some((kind, message)) = notice
-            && let Err(e) = self.store.push(id, kind, message, Value::Null)
+            && let Err(e) = self.store.push(id, kind, message, data)
         {
             eprintln!("turn notice: {e}")
         }
@@ -155,6 +196,8 @@ impl Engine {
         st.runs.insert(
             id.into(),
             Run {
+                budget: budget::Budget::new(Default::default(), cancel.clone()),
+                policy: st.config.harness.clone(),
                 children: Default::default(),
                 changes: Default::default(),
                 depth: 0,
@@ -181,7 +224,7 @@ impl Engine {
     }
 
     async fn worker(&self, id: String, cancel: CancellationToken) {
-        let mut delivery = None;
+        let mut delivery = artifacts::Delivery::default();
         loop {
             let task = {
                 let mut state = self.lock();
@@ -197,7 +240,32 @@ impl Engine {
             delivery = revision;
             let mut state = self.lock();
             state.rev += 1;
-            if let Some(exit) = Exit::after(result, cancel.is_cancelled()) {
+            // A final child, cancellation or failed retry may settle usage
+            // after the parent's last response.
+            let result = state.token_notice(&id).and(result);
+            let stats = state.runs[&id].budget.snapshot();
+            let exit = if let Some(reason) = stats.stopped_by {
+                Some(Exit::Blocked(
+                    format!(
+                        "Run budget exhausted ({reason:?}). Review the latest results. Adjust [harness.budget] and reload if needed. Send a follow-up or resume the paused queue."
+                    ),
+                    Reason::BudgetExceeded,
+                ))
+            } else {
+                Exit::after(result, cancel.is_cancelled())
+            };
+            // A worker may immediately bind the next queued input. Finish this
+            // run before the next admission, even if the worker stays alive.
+            if diagnostics::enabled() {
+                if state.runs[&id].agent == "cell" || stats.limits.enabled() {
+                    state.runs[&id].meter.mark(Mark::Budget(Box::new(stats)));
+                }
+                state.runs[&id].meter.mark(Mark::End {
+                    at: now(),
+                    reason: exit.as_ref().map_or(Reason::Completed, Exit::reason),
+                });
+            }
+            if let Some(exit) = exit {
                 state.finalize(&id, exit, delivery, true);
                 return;
             }
@@ -208,14 +276,16 @@ impl Engine {
         id: &str,
         task: Admission,
         cancel: &CancellationToken,
-    ) -> (Result<()>, Option<GitVersion>) {
+    ) -> (Result<()>, artifacts::Delivery) {
         let Admission {
             item,
             selection,
             meter,
         } = task;
         // Naming only needs the first message, not the turn's response or tool results.
+        let budget = self.lock().runs[id].budget.clone();
         if item.id == 1
+            && !budget.snapshot().limits.enabled()
             && matches!(item.mode.as_str(), "follow" | "steer")
             && self.lock().store.provisional_title(id)
         {
@@ -236,22 +306,37 @@ impl Engine {
         } else {
             None
         };
-        let turn = std::panic::AssertUnwindSafe(selection.execute(self, item, cancel, &meter))
-            .catch_unwind();
+        let turn = std::panic::AssertUnwindSafe(OWNER.scope(
+            (self.clone(), id.to_owned()),
+            budget.scope(selection.execute(self, item, cancel, &meter)),
+        ))
+        .catch_unwind();
         tokio::pin!(turn);
+        let deadline = budget.deadline();
+        tokio::pin!(deadline);
         // Bound crash loss on long operations without per-token or per-Sync writes.
         let outcome = loop {
             tokio::select! {
+                _ = &mut deadline, if !cancel.is_cancelled() => {},
                 result = &mut turn => break result.unwrap_or_else(|_| Err(anyhow::anyhow!("turn panicked"))),
                 _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
                     let mut st = self.lock();
-                    if st.runs[id].waiting.is_none() && let Err(e) = st.store.state(id,"running") {
+                    let run = &st.runs[id];
+                    let saved = if run.policy.budget.enabled() && diagnostics::enabled() {
+                        st.budget_checkpoint(id)
+                    } else if run.waiting.is_none() {
+                        st.store.state(id, "running")
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(e) = saved {
                         eprintln!("metrics checkpoint: {e}");
                     }
                 }
             }
         };
         self.retire_children(id).await;
+        budget.finish();
         meter.pause();
         let changes = if let Some(before) = before {
             let path = path.clone();
@@ -261,13 +346,22 @@ impl Engine {
         } else {
             vec![]
         };
-        let delivery = if self.lock().store.tracking(id) {
-            tokio::task::spawn_blocking(move || workspaces::git(&path))
-                .await
-                .ok()
-                .flatten()
+        let active = {
+            let st = self.lock();
+            let enabled = st.config.harness.task_verification != Some(false);
+            st.store
+                .active_files(id)
+                .map(|files| if enabled { files } else { Default::default() })
+        };
+        let delivery = if let Some(scopes) = active {
+            tokio::task::spawn_blocking(move || artifacts::Delivery {
+                git: workspaces::git(&path),
+                stamps: artifacts::capture(&path, &scopes),
+            })
+            .await
+            .unwrap_or_default()
         } else {
-            None
+            artifacts::Delivery::default()
         };
 
         if !changes.is_empty() {
@@ -297,7 +391,13 @@ mod tests {
                 .state(),
             "failed"
         );
-        assert_eq!(Exit::Blocked("catalog".into()).state(), "stopped");
+        let blocked = Exit::Blocked("catalog".into(), Reason::CatalogUnavailable);
+        assert_eq!(blocked.state(), "stopped");
+        assert_ne!(blocked.reason(), Exit::Cancelled.reason());
+        assert_eq!(
+            Exit::failed(anyhow::anyhow!(runtime::Disconnected)).reason(),
+            Reason::ExternalDisconnected
+        );
         assert_eq!(Exit::Drained.state(), "idle");
     }
 }

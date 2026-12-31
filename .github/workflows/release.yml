@@ -6,19 +6,41 @@ on:
 permissions:
   contents: read
 jobs:
-  smoke:
+  packages:
     if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - id: plan
+        name: Check release assets and select matching runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > release.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          files = {item["name"] for item in json.loads(Path("release.json").read_text())["assets"]}
+          windows = {"nous-windows-x64-setup.exe", "nous-windows-x64.zip", "SHA256SUMS"}
+          linux = {"nous-linux-x86_64-musl.tar.gz", "nous-linux-aarch64-musl.tar.gz"}
+          if files not in (windows, windows | linux):
+              raise SystemExit("Expected both Windows packages and optionally both Linux Hosts")
+          targets = [{"os": "windows-2025", "package": "nous-windows-x64.zip"}]
+          if linux <= files:
+              targets.extend([
+                  {"os": "ubuntu-24.04", "package": "nous-linux-x86_64-musl.tar.gz"},
+                  {"os": "ubuntu-24.04-arm", "package": "nous-linux-aarch64-musl.tar.gz"},
+              ])
+          print("targets=" + json.dumps(targets))
+          PY
+  smoke:
+    needs: packages
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2025
-            package: nous-windows-x64.zip
-          - os: ubuntu-24.04
-            package: nous-linux-x86_64-musl.tar.gz
-          - os: ubuntu-24.04-arm
-            package: nous-linux-aarch64-musl.tar.gz
+        include: ${{ fromJSON(needs.packages.outputs.targets) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

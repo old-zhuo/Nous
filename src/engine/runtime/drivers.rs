@@ -1,7 +1,10 @@
 use super::*;
 use crate::{attachments, metrics::UsageRow};
 use anyhow::bail;
+mod claude;
+mod codex;
 mod observation;
+mod pi;
 
 // The RPC and MCP adapters share the same Host grant. Never give native file
 // inputs, paths or private identity fields to a subprocess.
@@ -28,6 +31,34 @@ fn native_message(item: &Pending, personal: &str) -> String {
 }
 
 fn portable_entry(e: &mut Entry) {
+    // A receipt answering a permission prompt is not portable authority.
+    if e.kind == "tool"
+        && e.data["name"] == "ask_user"
+        && (e.text.contains("\"Allow once\"")
+            || e.text.contains("\"Deny\"")
+            || e.data["cancelled"] == true)
+    {
+        e.text.clear();
+    }
+    if e.kind == "tool" && e.data["failed"] == true && !e.text.is_empty() {
+        e.text.insert_str(0, "[Failed, review before retry] ");
+    }
+    if e.kind == "tool"
+        && matches!(text(&e.data["name"]), "write" | "edit")
+        && e.data["failed"] == false
+        && let Ok(args) = serde_json::from_str::<Value>(text(&e.data["args"]))
+        && let Some(path) = args["path"].as_str()
+        && !path.is_empty()
+        && path.len() <= 512
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+        && !path.contains([':', '\\'])
+        && !path.chars().any(char::is_control)
+    {
+        e.text
+            .insert_str(0, &format!("[Reported change {}] ", json!(path)));
+    }
     let metadata = attachments::prompt(e);
     e.text.push_str(&metadata);
     // Native adapters receive a text-only history, not Cell call arguments.
@@ -43,25 +74,54 @@ fn portable_entry(e: &mut Entry) {
     };
 }
 
-fn portable(entries: &[Entry], budget: usize) -> String {
-    let mut rows = vec![];
-    for e in entries {
-        if !matches!(
-            e.kind.as_str(),
-            "user" | "assistant" | "tool" | "output" | "peer" | "wake" | "summary" | "error"
-        ) {
-            continue;
-        }
-        if e.text.is_empty() {
-            continue;
-        }
-        let label = if e.kind == "tool" {
-            text(&e.data["name"])
-        } else {
-            &e.kind
-        };
-        rows.push((e.kind == "user", json!([e.id, label, &e.text]).to_string()));
+fn history_line(e: &Entry, body: &str) -> String {
+    let label = if e.kind == "tool" {
+        text(&e.data["name"])
+    } else {
+        &e.kind
+    };
+    json!([e.id, label, body]).to_string()
+}
+
+// Cut the body, never a JSON escape or an encoded row. Count the newline too.
+fn excerpt(e: &Entry, full: &str, limit: usize) -> Option<String> {
+    if full.len() < limit {
+        return Some(full.to_owned());
     }
+    let mut n = e.text.len().min(limit);
+    while n > 0 {
+        n = e.text.floor_char_boundary(n);
+        if n == 0 {
+            break;
+        }
+        let line = history_line(e, &format!("{}…", &e.text[..n]));
+        if line.len() < limit {
+            return Some(line);
+        }
+        n = n.saturating_mul(limit) / (line.len() + 1);
+    }
+    None
+}
+
+fn portable(entries: &[Entry], budget: usize) -> String {
+    let rows: Vec<_> = entries
+        .iter()
+        .filter(|e| {
+            !e.text.is_empty()
+                && matches!(
+                    e.kind.as_str(),
+                    "user"
+                        | "assistant"
+                        | "tool"
+                        | "output"
+                        | "peer"
+                        | "wake"
+                        | "summary"
+                        | "error"
+                )
+        })
+        .map(|e| (e, history_line(e, &e.text)))
+        .collect();
     if rows.is_empty() {
         return String::new();
     }
@@ -75,34 +135,34 @@ fn portable(entries: &[Entry], budget: usize) -> String {
                 .join("\n")
         );
     }
+
+    // Reserve the original goal and most recent user constraint before large
+    // trailing tool output. Emit selected rows in their original branch order.
+    let first = rows.iter().position(|(e, _)| e.kind == "user");
+    let last = rows.iter().rposition(|(e, _)| e.kind == "user");
     let mut left = budget;
-    let mut pieces = vec![];
-    if let Some((_, (_, first))) = rows.iter().enumerate().find(|(_, r)| r.0) {
-        let line = &first[..first.floor_char_boundary((budget / 3).min(first.len()))];
-        pieces.push(line.to_owned());
-        left -= line.len();
-    }
-    let mut truncated = false;
-    let first = rows.iter().position(|r| r.0);
-    let mut recent = vec![];
-    for (ix, (user, line)) in rows.iter().enumerate().rev() {
-        if Some(ix) == first {
-            truncated |= pieces.first() != Some(line);
-            continue;
-        }
-        let take = if *user { left } else { left.min(budget / 4) };
-        let n = line.floor_char_boundary(take.min(line.len()));
-        truncated |= n < line.len();
-        if n > 0 {
-            recent.push(line[..n].to_owned());
-            left -= n;
+    let mut chosen = vec![None; rows.len()];
+    let rest = (0..rows.len())
+        .rev()
+        .filter(|&i| Some(i) != first && Some(i) != last);
+    for i in first
+        .into_iter()
+        .chain(last.filter(|&i| Some(i) != first))
+        .chain(rest)
+    {
+        let (e, line) = &rows[i];
+        let cap = if Some(i) == first || Some(i) == last {
+            budget / 3
+        } else {
+            budget / 4
+        };
+        if let Some(row) = excerpt(e, line, left.min(cap)) {
+            left -= row.len() + 1;
+            chosen[i] = Some(row);
         }
     }
-    if truncated {
-        pieces.push("[History abbreviated.]".into());
-    }
-    pieces.extend(recent.into_iter().rev());
-    format!("{HEADER}\n{}\n\n", pieces.join("\n"))
+    let lines = chosen.into_iter().flatten().collect::<Vec<_>>().join("\n");
+    format!("{HEADER}\n[History abbreviated.]\n{lines}\n\n")
 }
 impl Turn {
     async fn personal_prefix(&self, engine: &Engine, input: &str) -> Result<String> {
@@ -148,6 +208,17 @@ impl Turn {
         let budget = (self.capability.context.unwrap_or(32768) as usize)
             .saturating_sub(current.len())
             .max(1024);
+        let mut report = self
+            .handoff
+            .as_ref()
+            .map(|r| r.prompt())
+            .unwrap_or_default();
+        if self.cursor.is_some() && cursor.is_none() {
+            report.push_str(
+                "Native session unavailable. Verify missing evidence before continuing.\n",
+            );
+        }
+        let budget = budget.saturating_sub(report.len()).max(256);
         let (plan, omitted) =
             engine
                 .lock()
@@ -155,7 +226,8 @@ impl Turn {
                 .handoff(id, cursor.as_ref().map_or(0, |c| c.1), budget)?;
         let history = tokio::task::spawn_blocking(move || -> Result<_> {
             let entries = plan.load(portable_entry)?;
-            let mut history = portable(&entries, budget);
+            let mut history = report;
+            history.push_str(&portable(&entries, budget));
             if omitted {
                 history.push_str(
                     "Older history omitted. Ask the user if essential context is missing.\n",
@@ -237,31 +309,41 @@ impl Turn {
             }
             Cell => unreachable!(),
         }
-        let mut rpc = Pipe::open(cmd)?;
-        let mut stream = Stream {
-            observer: observation::Observer::new(item.id),
-            pi_extension: extension.as_ref().map(|f| f.path()),
-            needs_attachments: !item.attachments.is_empty(),
-            personal_digest: digest,
-            engine,
-            turn: self,
-            cancel,
-            answer: String::new(),
-            native: String::new(),
-            actual: String::new(),
-            turn_id: String::new(),
-            incoming: engine.lock().runs[id].incoming.clone(),
-            sending: None,
-            replays: HashMap::new(),
-            usage: Value::Null,
-            awaiting_usage: false,
+        ensure!(
+            !cancel.is_cancelled() && engine.lock().config.harness.native(),
+            "Policy denied: native execution no longer available"
+        );
+        let op = engine
+            .lock()
+            .store
+            .begin_operation(id, OpKind::Native, None, false)?;
+        let mut rpc = match Pipe::open(cmd) {
+            Ok(rpc) => rpc,
+            Err(err) => {
+                engine.lock().store.end_operation(id, op, true)?;
+                return Err(err);
+            }
         };
+        let idle = engine
+            .lock()
+            .config
+            .harness
+            .native_idle_seconds
+            .unwrap_or(1800);
+        rpc.idle = (idle > 0).then(|| Duration::from_secs(idle.into()));
+        let mut stream = Stream::new(
+            self,
+            engine,
+            &item,
+            cancel,
+            digest,
+            extension.as_ref().map(|f| f.path()),
+        );
         stream.show(false);
         let result = tokio::select! {
             r=stream.run(&mut rpc,&prompt,resume,item.mode=="compact")=>r,
             _=cancel.cancelled()=>{
-                let stop=match kind{Pi=>json!({"type":"abort"}),Codex=>json!({"method":"turn/interrupt","id":9,"params":{"threadId":stream.native,"turnId":stream.turn_id}}),_=>json!({"type":"control_request","request_id":"stop","request":{"subtype":"interrupt"}})};
-                let _=timeout(Duration::from_secs(1),rpc.send(stop)).await;
+                let _=timeout(Duration::from_secs(1),rpc.send(stream.interrupt())).await;
                 Err(anyhow::anyhow!("cancelled"))
             }
         };
@@ -274,12 +356,20 @@ impl Turn {
             }
             row.record();
         }
+        let dispatched = rpc.dispatched;
         rpc.close().await;
         // Disconnection ends observation, not necessarily the native task.
         stream.observer.finish();
-        stream.observe()?;
-        result?;
-        ensure!(!cancel.is_cancelled(), "cancelled");
+        if let Err(e) = stream.observe().and(result) {
+            // A stop is not evidence that a dispatched command had no effect.
+            // Leave the start record open for durable review on ambiguous exit.
+            if !(dispatched && (cancel.is_cancelled() || e.is::<Disconnected>())) {
+                engine.lock().store.end_operation(id, op, true)?;
+            }
+            return Err(e);
+        }
+        // A receipt received before a late stop remains valid. The scheduler
+        // still stops the queue when the cancellation token is set.
         let mut entry = stream.entry();
         if !stream.native.is_empty() {
             entry.data["native"] = stream.native.into();
@@ -289,15 +379,27 @@ impl Turn {
             }
         }
         entry.data["usage"] = usage(kind, &stream.usage);
+        if diagnostics::enabled() && !stream.awaiting_usage {
+            let u = &entry.data["usage"];
+            engine.lock().runs[id]
+                .meter
+                .mark(diagnostics::Mark::Native {
+                    input: u["input"].as_u64(),
+                    output: u["output"].as_u64(),
+                    cached: u["cache"].as_u64(),
+                });
+        }
         entry.data["native_usage"] = stream.usage;
         let mut st = engine.lock();
-        st.store.append(id, entry)?;
+        st.store
+            .append_receipt(id, entry, Some(op.receipt(false)))?;
         st.runs.get_mut(id).unwrap().live = Live::default();
         st.rev += 1;
         Ok(())
     }
 }
-struct Stream<'a> {
+pub(super) struct Stream<'a> {
+    controls: std::collections::HashSet<String>,
     observer: observation::Observer,
     pi_extension: Option<&'a Path>,
     needs_attachments: bool,
@@ -315,7 +417,47 @@ struct Stream<'a> {
     usage: Value,
     awaiting_usage: bool,
 }
-impl Stream<'_> {
+impl<'a> Stream<'a> {
+    fn new(
+        turn: &'a Turn,
+        engine: &'a Engine,
+        item: &Pending,
+        cancel: &'a CancellationToken,
+        personal_digest: String,
+        pi_extension: Option<&'a Path>,
+    ) -> Self {
+        Self {
+            observer: observation::Observer::new(item.id),
+            controls: Default::default(),
+            pi_extension,
+            needs_attachments: !item.attachments.is_empty(),
+            personal_digest,
+            engine,
+            turn,
+            cancel,
+            answer: String::new(),
+            native: String::new(),
+            actual: String::new(),
+            turn_id: String::new(),
+            incoming: engine.lock().runs[&turn.session.id].incoming.clone(),
+            sending: None,
+            replays: HashMap::new(),
+            usage: Value::Null,
+            awaiting_usage: false,
+        }
+    }
+    fn interrupt(&self) -> Value {
+        match self.turn.driver.kind {
+            Pi => json!({"type":"abort"}),
+            Codex => {
+                json!({"method":"turn/interrupt","id":9,"params":{"threadId":self.native,"turnId":self.turn_id}})
+            }
+            Claude => {
+                json!({"type":"control_request","request_id":"stop","request":{"subtype":"interrupt"}})
+            }
+            Cell => unreachable!(),
+        }
+    }
     fn observe(&mut self) -> Result<()> {
         for event in self.observer.events() {
             let mut st = self.engine.lock();
@@ -478,10 +620,64 @@ impl Stream<'_> {
             Cell => unreachable!(),
         }
     }
-    // One outstanding RPC at a time. Never use Pipe::request while streaming:
-    // it would discard intervening tool, approval and completion events.
+
+    fn notice(&self, message: &str) -> Result<()> {
+        let mut st = self.engine.lock();
+        st.store.push(self.id(), "notice", message, Value::Null)?;
+        st.rev += 1;
+        Ok(())
+    }
+    fn head(&self) -> Result<i64> {
+        Ok(self.engine.lock().store.get(self.id())?.head)
+    }
+    fn ensure_consumed(&self) -> Result<()> {
+        let st = self.engine.lock();
+        ensure!(
+            st.runs[self.id()].delivering.is_empty(),
+            "{} did not confirm pending input; check native history before resuming",
+            self.turn.driver.kind.name()
+        );
+        Ok(())
+    }
+    pub(super) async fn control(&mut self, rpc: &mut Pipe, v: &Value) -> Result<()> {
+        let kind = self.turn.driver.kind;
+        let id = if kind == Claude {
+            &v["request_id"]
+        } else {
+            &v["id"]
+        };
+        if kind == Pi && v["method"] == "notify" {
+            return self.notice(text(&v["message"]));
+        }
+        ensure!(
+            id.is_string() || id.is_number(),
+            "missing control request id"
+        );
+        let key = id.to_string();
+        ensure!(
+            key.len() <= 256 && self.controls.len() < 4096,
+            "native control request limit exceeded"
+        );
+        ensure!(
+            self.controls.insert(key),
+            "duplicate native control request"
+        );
+        match kind {
+            Codex => self.codex_control(rpc, v).await,
+            Claude => self.claude_control(rpc, v).await,
+            Pi => self.pi_control(rpc, v).await,
+            Cell => unreachable!(),
+        }
+    }
+    // Acceptance and consumption are distinct. Keep reading notifications
+    // while a steering acknowledgement is outstanding.
     async fn next_interactive(&mut self, rpc: &mut Pipe) -> Result<Value> {
         loop {
+            // A completion may already be queued ahead of the start reply.
+            // Do not send fresh input to a turn that has already finished.
+            if let Some(v) = rpc.buffered()? {
+                return Ok(v);
+            }
             let v = tokio::select! {
                 frame = rpc.next() => frame?,
                 _ = self.incoming.notified(), if self.sending.is_none() => {
@@ -500,11 +696,7 @@ impl Stream<'_> {
             self.sending = None;
             if v["success"] == false || !v["error"].is_null() {
                 // Rejected (e.g. stale turn): leave the input for the outer worker.
-                let mut st = self.engine.lock();
-                let run = st.runs.get_mut(self.id()).unwrap();
-                run.steering_route = None;
-                run.delivering.retain(|k| *k != key);
-                st.rev += 1;
+                self.reject_input(key);
             } else {
                 // Acceptance isn't consumption. Keep the item reserved until
                 // message_start (Pi) or item/started (Codex) reports the user.
@@ -520,6 +712,13 @@ impl Stream<'_> {
                 self.incoming.notify_one();
             }
         }
+    }
+    fn reject_input(&self, key: i64) {
+        let mut st = self.engine.lock();
+        let run = st.runs.get_mut(self.id()).unwrap();
+        run.steering_route = None;
+        run.delivering.retain(|k| *k != key);
+        st.rev += 1;
     }
     async fn send_input(&mut self, rpc: &mut Pipe, item: Pending) -> Result<()> {
         let id = format!("nous-steer-{}", item.id);
@@ -600,520 +799,6 @@ impl Stream<'_> {
         self.answer.clear();
         Ok(())
     }
-    async fn pi(&mut self, rpc: &mut Pipe, prompt: &str, compact: bool) -> Result<()> {
-        if compact {
-            rpc.send(json!({"type":"compact","id":"compact"})).await?;
-            self.awaiting_usage = true;
-        } else {
-            rpc.send(json!({"type":"prompt","message":prompt,"id":"task"}))
-                .await?
-        }
-        let mut start = 0;
-        let mut failure = String::new();
-        let mut started = false;
-        loop {
-            let v = if started && !compact {
-                self.next_interactive(rpc).await?
-            } else {
-                rpc.next().await?
-            };
-            if v["toolName"] == "subagent" {
-                self.observer.pi(&v);
-                self.observe()?;
-            }
-            match text(&v["type"]) {
-                "extension_error"
-                    if self.needs_attachments
-                        && self
-                            .pi_extension
-                            .is_some_and(|path| path == Path::new(text(&v["extensionPath"]))) =>
-                {
-                    bail!(
-                        "Pi extension failed; attachment access may be unavailable: {}",
-                        text(&v["error"])
-                    )
-                }
-                "response" if v["success"] == false => bail!("Pi: {}", text(&v["error"])),
-                "response" if v["id"] == "compact" => {
-                    self.answer = "Context compacted by Pi".into();
-                    break;
-                }
-                "message_start" => {
-                    if started && v["message"]["role"] == "user" {
-                        self.confirm_input(None)?;
-                    }
-                    if v["message"]["role"] == "assistant" {
-                        self.awaiting_usage = true;
-                    }
-                    started = true;
-                    start = self.answer.len();
-                }
-                "message_update" => {
-                    let e = &v["assistantMessageEvent"];
-                    if e["type"] == "text_delta" {
-                        self.delta(text(&e["delta"]));
-                    }
-                }
-                "message_end" if v["message"]["role"] == "assistant" => {
-                    let m = &v["message"];
-                    self.actual = text(&m["model"]).into();
-                    self.usage = m["usage"].clone();
-                    let mut row = self.row();
-                    if let Some(provider) = m["provider"].as_str().filter(|p| !p.is_empty()) {
-                        row.provider = provider.into();
-                    }
-                    native_usage(Pi, row, &self.usage).record();
-                    self.awaiting_usage = false;
-                    failure = text(&m["errorMessage"]).into();
-                    if self.answer.len() == start {
-                        self.delta(&contents(&m["content"]));
-                    }
-                }
-                "tool_execution_start" => {
-                    let key = text(&v["toolCallId"]);
-                    let node = self.call(key, text(&v["toolName"]), &v["args"].to_string())?;
-                    if v["toolName"] == "subagent" {
-                        self.observer.call(key, node);
-                    }
-                }
-                "tool_execution_end" => self.result(
-                    text(&v["toolCallId"]),
-                    text(&v["toolName"]),
-                    &contents(&v["result"]["content"]),
-                    v["isError"] == true,
-                )?,
-                "extension_ui_request" => {
-                    let mut reply = json!({"type":"extension_ui_response","id":v["id"]});
-                    let title = text(&v["title"]);
-                    match text(&v["method"]) {
-                        "confirm" => {
-                            reply["confirmed"] = self.approve(title, &v["message"]).await?.into()
-                        }
-                        "select" | "input" | "editor" => {
-                            reply["value"] = self
-                                .ask(
-                                    title,
-                                    serde_json::from_value(v["options"].clone())
-                                        .unwrap_or_default(),
-                                )
-                                .await?
-                                .into()
-                        }
-                        "notify" => {
-                            let mut st = self.engine.lock();
-                            st.store
-                                .push(self.id(), "notice", text(&v["message"]), Value::Null)?;
-                            st.rev += 1;
-                            continue;
-                        }
-                        _ => continue,
-                    }
-                    rpc.send(reply).await?;
-                }
-                "agent_end" => {
-                    ensure!(failure.is_empty(), "Pi: {failure}");
-                    break;
-                }
-                _ => {}
-            }
-        }
-        let state = rpc
-            .request(json!({"id":"state","type":"get_state"}))
-            .await?;
-        self.native = text(&state["data"]["sessionFile"]).into();
-        Ok(())
-    }
-    async fn codex(&mut self, rpc: &mut Pipe, prompt: &str, resume: Option<&str>) -> Result<()> {
-        rpc.codex_init().await?;
-        let mut params = json!({"cwd":tools::cwd(&self.turn.session)});
-        let method = if let Some(native) = resume {
-            params["threadId"] = native.into();
-            "thread/resume"
-        } else {
-            "thread/start"
-        };
-        if !self.turn.capability.id.is_empty() {
-            params["model"] = json!(self.turn.capability.id);
-        }
-        let thread = rpc
-            .request(json!({"id":2,"method":method,"params":params}))
-            .await?;
-        self.native = thread["result"]["thread"]["id"]
-            .as_str()
-            .context("missing thread id")?
-            .into();
-        self.actual = text(&thread["result"]["model"]).into();
-        let mut params = json!({"threadId":self.native,"input":[{"type":"text","text":prompt,"text_elements":[]}]});
-        if !self.turn.session.effort.is_empty() {
-            params["effort"] = json!(self.turn.session.effort);
-        }
-        if self.turn.capability.priority && self.turn.session.custom_parameters {
-            params["serviceTierForTurn"] = json!(if self.turn.session.fast {
-                "priority"
-            } else {
-                "default"
-            });
-        }
-        let turn = rpc
-            .request(json!({"id":3,"method":"turn/start","params":params}))
-            .await?;
-        self.turn_id = turn["result"]["turn"]["id"]
-            .as_str()
-            .context("missing turn id")?
-            .into();
-        self.awaiting_usage = true;
-        let mut seen = std::collections::HashSet::new();
-        loop {
-            let v = self.next_interactive(rpc).await?;
-            let p = &v["params"];
-            let method = text(&v["method"]);
-            if p["threadId"].as_str().is_some_and(|t| t != self.native) {
-                if v["id"].is_null() && self.observer.codex_child(method, p) {
-                    self.observe()?;
-                }
-                continue;
-            }
-            if p["turnId"].as_str().is_some_and(|t| t != self.turn_id) {
-                continue;
-            }
-            if !v["id"].is_null() && !method.is_empty() {
-                let result = match method {
-                    "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
-                        json!({"decision":if self.approve(method,p).await?{"accept"}else{"decline"}})
-                    }
-                    "mcpServer/elicitation/request" => {
-                        if let Some(content) = one_time_form(p) {
-                            if self.approve("MCP", p).await? {
-                                json!({"action":"accept","content":content})
-                            } else {
-                                json!({"action":"decline"})
-                            }
-                        } else {
-                            json!({"action":"cancel"})
-                        }
-                    }
-                    "item/permissions/requestApproval" => {
-                        json!({"permissions":if self.approve(method,p).await?{p["permissions"].clone()}else{json!({})},"scope":"turn"})
-                    }
-                    "item/tool/requestUserInput" => {
-                        let mut answers = json!({});
-                        for q in p["questions"].as_array().context("invalid questions")? {
-                            let options = q["options"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .map(|o| text(&o["label"]).into())
-                                .collect();
-                            answers[text(&q["id"])] =
-                                json!({"answers":[self.ask(text(&q["question"]),options).await?]});
-                        }
-                        json!({"answers":answers})
-                    }
-                    _ => {
-                        rpc.send(json!({"id":v["id"],"error":{"code":-32601,"message":"Unsupported request"}})).await?;
-                        continue;
-                    }
-                };
-                rpc.send(json!({"id":v["id"],"result":result})).await?;
-                continue;
-            }
-            let item = &p["item"];
-            let key = text(&item["id"]);
-            let name = text(&item["type"]);
-            match method {
-                "item/started" | "item/completed"
-                    if matches!(name, "collabAgentToolCall" | "subAgentActivity")
-                        && !key.is_empty() =>
-                {
-                    let started = method == "item/started";
-                    if !self.observer.has_call(key) {
-                        let node = if name == "collabAgentToolCall" {
-                            self.call(key,name,&json!({"tool":item["tool"],"model":item["model"],"prompt":item["prompt"]}).to_string())?
-                        } else {
-                            // Activity is a notification, not another tool call.
-                            self.engine.lock().store.get(self.id())?.head
-                        };
-                        self.observer.call(key, node);
-                    }
-                    self.observer.codex(item, started);
-                    self.observe()?;
-                    if !started && name == "collabAgentToolCall" {
-                        self.result(key, name, text(&item["status"]), item["status"] == "failed")?;
-                    }
-                }
-                "item/started" if name == "userMessage" => {
-                    if let Some(id) = item["clientId"]
-                        .as_str()
-                        .and_then(|v| v.strip_prefix("nous-steer-"))
-                    {
-                        self.confirm_input(Some(id.parse()?))?;
-                    }
-                }
-                "item/agentMessage/delta" => {
-                    seen.insert(text(&p["itemId"]).to_owned());
-                    self.delta(text(&p["delta"]));
-                }
-                "item/completed" if name == "agentMessage" => {
-                    if !seen.contains(key) {
-                        self.delta(text(&item["text"]));
-                    }
-                }
-                "item/started" | "item/completed"
-                    if matches!(
-                        name,
-                        "commandExecution"
-                            | "fileChange"
-                            | "mcpToolCall"
-                            | "webSearch"
-                            | "dynamicToolCall"
-                    ) =>
-                {
-                    if method == "item/started" {
-                        let mut args = json!({"command":item["command"],"tool":item["tool"],"arguments":item["arguments"],"changes":item["changes"]});
-                        for k in ["cwd", "query", "server"] {
-                            if let Some(text) = item[k].as_str() {
-                                args[k] = text.into()
-                            }
-                        }
-                        self.call(key, name, &args.to_string())?;
-                    } else {
-                        let value = match name {
-                            "commandExecution" => &item["aggregatedOutput"],
-                            "fileChange" => &item["changes"],
-                            _ => &item["result"],
-                        };
-                        self.record_result(
-                            key,
-                            name,
-                            &value
-                                .as_str()
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| value.to_string()),
-                            matches!(
-                                item["status"].as_str(),
-                                Some("failed" | "declined" | "cancelled")
-                            ) || item["success"] == false
-                                || item["exitCode"].as_i64().is_some_and(|n| n != 0),
-                            item,
-                        )?;
-                    }
-                }
-                "thread/tokenUsage/updated" => {
-                    // Codex sends cumulative totals across turns. Only the last
-                    // request is incremental; repeated snapshots are not calls.
-                    let next = &p["tokenUsage"];
-                    if next["last"].is_object()
-                        && (next["total"].is_null() || next["total"] != self.usage["total"])
-                    {
-                        native_usage(Codex, self.row(), next).record();
-                        self.awaiting_usage = false;
-                    }
-                    self.usage = next.clone();
-                }
-                "turn/completed" if p["turn"]["id"] == self.turn_id => {
-                    ensure!(
-                        p["turn"]["status"] == "completed",
-                        "Codex {}: {}",
-                        p["turn"]["status"],
-                        text(&p["turn"]["error"]["message"])
-                    );
-                    // An accepted input with a missing receipt is ambiguous.
-                    // Pause rather than silently submitting it a second time.
-                    let st = self.engine.lock();
-                    ensure!(
-                        st.runs[self.id()]
-                            .delivering
-                            .iter()
-                            .all(|key| Some(*key) == self.sending),
-                        "Codex did not confirm pending input; check native history before resuming"
-                    );
-                    return Ok(());
-                }
-                _ => {}
-            }
-        }
-    }
-    async fn claude(&mut self, rpc: &mut Pipe, prompt: &str) -> Result<()> {
-        let mut init = claude_init();
-        init["request"]["forwardSubagentText"] = true.into();
-        rpc.request(init).await?;
-        rpc.send(json!({"type":"user","message":{"role":"user","content":prompt},"parent_tool_use_id":null,"session_id":""})).await?;
-        let mut ledger = ClaudeLedger::default();
-        let mut streamed = false;
-        let mut tools = HashMap::new();
-        let mut replay_deadline = None;
-        loop {
-            let v = if let Some(deadline) = replay_deadline {
-                tokio::time::timeout_at(deadline, self.next_interactive(rpc))
-                    .await
-                    .context("Claude did not acknowledge pending input")??
-            } else {
-                self.next_interactive(rpc).await?
-            };
-            if self.needs_attachments && v["type"] == "system" && v["subtype"] == "init" {
-                ensure!(
-                    !v["mcp_servers"]
-                        .as_array()
-                        .is_some_and(|servers| servers.iter().any(|s| {
-                            s["name"] == "nous"
-                                && matches!(
-                                    text(&s["status"]),
-                                    "failed" | "disabled" | "needs-auth"
-                                )
-                        })),
-                    "Claude Code cannot access attachments: Nous MCP server unavailable"
-                );
-            }
-            ledger.observe(&v, || self.row());
-            if matches!(text(&v["type"]), "assistant" | "user" | "system") {
-                self.observer.claude(&v);
-                self.observe()?;
-            }
-            if let Some(id) = v["session_id"].as_str() {
-                self.native = id.into();
-            }
-            match text(&v["type"]) {
-                "control_request" => {
-                    let r = &v["request"];
-                    let name = text(&r["tool_name"]);
-                    let mut input = r["input"].clone();
-                    let allow = if r["subtype"] != "can_use_tool" {
-                        false
-                    } else if name == "AskUserQuestion" {
-                        let mut answers = json!({});
-                        for q in input["questions"]
-                            .as_array()
-                            .context("invalid Claude questions")?
-                        {
-                            let title = text(&q["question"]);
-                            let options = q["options"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .map(|o| text(&o["label"]).into())
-                                .collect();
-                            answers[title] = self.ask(title, options).await?.into();
-                        }
-                        input["answers"] = answers;
-                        true
-                    } else {
-                        self.approve(name, &input).await?
-                    };
-                    let response = if allow {
-                        json!({"behavior":"allow","updatedInput":input})
-                    } else {
-                        json!({"behavior":"deny","message":"Not authorized"})
-                    };
-                    rpc.send(json!({"type":"control_response","response":{"subtype":"success","request_id":v["request_id"],"response":response}})).await?;
-                }
-                "stream_event" if v["parent_tool_use_id"].is_null() => {
-                    let d = &v["event"]["delta"];
-                    if d["type"] == "text_delta" {
-                        streamed = true;
-                        self.delta(text(&d["text"]));
-                    }
-                }
-                "user" if v["isReplay"] == true => {
-                    if let Some(key) = self.replays.remove(text(&v["uuid"])) {
-                        // A batched replay can trail the first text_delta of the
-                        // *new* answer. Never commit that delta as the old answer.
-                        let partial = streamed.then(|| std::mem::take(&mut self.answer));
-                        self.confirm_input(Some(key))?;
-                        if let Some(partial) = partial {
-                            self.answer = partial;
-                            self.show(false);
-                        }
-                        replay_deadline = None;
-                    }
-                }
-                "assistant" | "user" if v["parent_tool_use_id"].is_null() => {
-                    let m = &v["message"];
-                    if let Some(id) = m["model"].as_str() {
-                        self.actual = id.into();
-                    }
-                    for block in m["content"].as_array().into_iter().flatten() {
-                        match text(&block["type"]) {
-                            "text" if v["type"] == "assistant" => {
-                                if !streamed {
-                                    self.delta(text(&block["text"]));
-                                }
-                                streamed = false;
-                            }
-                            "tool_use" => {
-                                let key = text(&block["id"]);
-                                let name = text(&block["name"]);
-                                tools.insert(key.to_owned(), name.to_owned());
-                                let node = self.call(key, name, &block["input"].to_string())?;
-                                if matches!(name, "Agent" | "Task") {
-                                    self.observer.claude_call(key, node, &block["input"]);
-                                    self.observe()?;
-                                }
-                            }
-                            "tool_result" => {
-                                let key = text(&block["tool_use_id"]);
-                                self.result(
-                                    key,
-                                    &tools.remove(key).unwrap_or_default(),
-                                    &contents(&block["content"]),
-                                    block["is_error"] == true,
-                                )?;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                "result" => {
-                    ensure!(
-                        v["is_error"] == false && v["subtype"] == "success",
-                        "Claude: {} {}",
-                        text(&v["result"]),
-                        v["errors"]
-                    );
-                    if self.answer.is_empty() {
-                        self.delta(text(&v["result"]));
-                    }
-                    self.usage = v["usage"].clone();
-                    // With no tool calls Claude can emit result before replaying
-                    // already-written stdin. Keep this same session alive.
-                    if self.replays.is_empty() {
-                        return Ok(());
-                    }
-                    replay_deadline = Some(tokio::time::Instant::now() + Duration::from_secs(45));
-                }
-                _ => {}
-            }
-        }
-    }
-}
-// A generic approval is never a persistent MCP grant or a submitted form.
-fn one_time_form(p: &Value) -> Option<Value> {
-    if p["mode"] != "form" {
-        return None;
-    }
-    let schema = &p["requestedSchema"];
-    let mut content = json!({});
-    for (name, field) in schema["properties"].as_object().into_iter().flatten() {
-        let options = field["enum"].as_array().into_iter().flatten().chain(
-            field["oneOf"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|o| &o["const"]),
-        );
-        for choice in options {
-            if matches!(
-                text(choice),
-                "once" | "accept" | "allow" | "approve" | "allowOnce" | "allow_once"
-            ) {
-                content[name] = choice.clone();
-                break;
-            }
-        }
-    }
-    for required in schema["required"].as_array().into_iter().flatten() {
-        content.get(required.as_str()?)?;
-    }
-    Some(content)
 }
 // Journal compatibility: keep the original native fields in usage(). For the
 // global ledger normalize Pi and Messages inputs to include both cache portions.
@@ -1134,89 +819,6 @@ fn native_usage(kind: Adapter, mut row: UsageRow, raw: &Value) -> UsageRow {
         });
     }
     row
-}
-
-// Claude can emit a stream and several assistant blocks for one message id.
-// Fold them together before recording; the final result is a turn aggregate,
-// not another request. Keep only counters in memory, including on cancellation.
-#[derive(Default)]
-struct ClaudeLedger {
-    pending: HashMap<String, UsageRow>,
-    current: HashMap<String, String>,
-}
-impl ClaudeLedger {
-    fn observe(&mut self, event: &Value, row: impl FnOnce() -> UsageRow) {
-        let parent = text(&event["parent_tool_use_id"]);
-        match text(&event["type"]) {
-            "result" => {
-                if self.pending.is_empty()
-                    || (self.pending.len() == 1
-                        && event["usage"]["input_tokens"].is_u64()
-                        && event["usage"]["output_tokens"].is_u64())
-                {
-                    let row = self
-                        .pending
-                        .drain()
-                        .next()
-                        .map(|(_, r)| r)
-                        .unwrap_or_else(row);
-                    native_usage(Claude, row, &event["usage"]).record();
-                } else {
-                    self.flush();
-                }
-                self.current.clear();
-            }
-            "stream_event" if event["event"]["type"] == "message_delta" => {
-                if let Some(id) = self.current.get(parent)
-                    && let Some(r) = self.pending.get_mut(id)
-                {
-                    r.at = now();
-                    r.output = event["event"]["usage"]["output_tokens"]
-                        .as_u64()
-                        .or(r.output);
-                }
-            }
-            "stream_event" | "assistant" => {
-                let stream = event["type"] == "stream_event";
-                let m = if stream {
-                    &event["event"]["message"]
-                } else {
-                    &event["message"]
-                };
-                if !m.is_object() || m["model"] == "<synthetic>" {
-                    return;
-                }
-                let id = text(&m["id"]);
-                if stream {
-                    self.current.insert(parent.into(), id.into());
-                }
-                let mut next = native_usage(Claude, row(), &m["usage"]);
-                if let Some(model) = m["model"].as_str() {
-                    next.model = model.into();
-                }
-                let r = self
-                    .pending
-                    .entry(id.into())
-                    .or_insert_with(|| next.clone());
-                r.input = next.input.or(r.input);
-                r.cached = next.cached.or(r.cached);
-                r.written = next.written.or(r.written);
-                r.output = r.output.max(next.output);
-                r.at = now();
-            }
-            _ => {}
-        }
-    }
-    fn flush(&mut self) {
-        for (_, row) in self.pending.drain() {
-            row.record();
-        }
-    }
-}
-impl Drop for ClaudeLedger {
-    fn drop(&mut self) {
-        self.flush();
-    }
 }
 
 fn usage(kind: Adapter, raw: &Value) -> Value {
@@ -1255,6 +857,8 @@ fn contents(v: &Value) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+#[cfg(test)]
+mod contract;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1389,6 +993,49 @@ mod tests {
             assert_eq!(text.matches("first-phrase").count(), 1);
             assert_eq!(text.matches("second-phrase").count(), 1);
         }
+        Ok(())
+    }
+    #[test]
+    fn portable_handoff_preserves_recent_constraints_and_valid_json() -> Result<()> {
+        let mut entries = vec![
+            Entry {
+                id: 1,
+                kind: "user".into(),
+                text: "原始要求".into(),
+                ..Default::default()
+            },
+            Entry {
+                id: 2,
+                kind: "user".into(),
+                text: "最新要求不能丢".into(),
+                ..Default::default()
+            },
+        ];
+        for id in 3..16 {
+            entries.push(Entry {
+                id,
+                kind: "output".into(),
+                text: "字\n\t\"\\\u{0001}".repeat(150),
+                ..Default::default()
+            });
+        }
+        let history = portable(&entries, 512);
+        assert!(history.contains("最新要求不能丢"), "missing latest request");
+        assert!(history.contains("原始要求") && history.contains("abbreviated"));
+        let mut used = 0;
+        let mut last = 0;
+        for line in history
+            .lines()
+            .skip(1)
+            .filter(|s| !s.is_empty() && !s.contains("abbreviated"))
+        {
+            used += line.len() + 1;
+            let row: Value = serde_json::from_str(line)?;
+            let id = row[0].as_i64().unwrap();
+            assert!(last < id);
+            last = id;
+        }
+        assert!(last > 2 && used <= 512);
         Ok(())
     }
     #[test]

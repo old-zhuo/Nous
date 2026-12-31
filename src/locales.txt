@@ -737,6 +737,13 @@ No current activity|暂无当前活动|目前沒有活動|現在のアクティ�
 View activity history|查看历史|查看歷史|履歴を表示
 Acknowledge|已知悉|已知悉|確認済みにする
 Execution ended|执行结束|執行結束|実行終了
+Delivered · no check evidence|已交付 · 缺少验证证据|已交付 · 缺少驗證證據|納品済み · 検証証跡なし
+Acceptance criteria|验收条件|驗收條件|受け入れ条件
+Exit code|退出码|退出碼|終了コード
+Policy denied: native executor cannot enforce configured limits|策略拒绝，原生执行器无法落实当前限制|策略拒絕，原生執行器無法落實目前限制|ポリシーにより拒否。現在の制限を適用できない実行環境です
+Delivered · pending check|已交付 · 待验证|已交付 · 待驗證|納品済み · 検証待ち
+Verification passed|验证通过|驗證通過|検証成功
+Delivered · check failed|已交付 · 验证失败|已交付 · 驗證失敗|納品済み · 検証失敗
 Follow-up blocked|跟进受限|跟進受限|フォローアップ制限
 Automatic follow-up depth reached|自动跟进已达深度上限，未派发，请手动跟进|自動跟進已達深度上限，未派發，請手動跟進|自動フォローアップの上限に達したため送信されていません。手動で対応してください
 Waiting for reply|等待回复|等待回覆|返信待ち
@@ -862,6 +869,14 @@ Reset context|重置上下文|重設上下文|コンテキストをリセット
 Provider|供应商|供應商|プロバイダー
 Usage trend|用量趋势|用量趨勢|使用量の推移
 Tokens|Tokens|Tokens|トークン
+Token budget warning|Token 额度即将用尽|Token 額度即將用盡|トークン上限に近づいています
+Token budget reached|已达到 Token 上限|已達到 Token 上限|トークン上限に達しました
+Token budget exceeded|已超过 Token 上限|已超過 Token 上限|トークン上限を超えました
+Token usage incomplete|部分 Token 用量缺失|部分 Token 用量缺失|一部のトークン使用量が不明です
+Token balance unknown|剩余额度未知|剩餘額度未知|残量不明
+Remaining tokens|剩余 Token|剩餘 Token|残りトークン
+Tokens over limit|超出 Token|超出 Token|超過トークン
+Only reported usage included|仅统计已上报用量|僅統計已回報的用量|報告済みの使用量のみ
 invalid memory folder|文件夹名称无效|資料夾名稱無效|フォルダー名が無効です
 cannot remove memory folder|无法移除记忆文件夹|無法移除記憶資料夾|メモリフォルダーを削除できません
 missing or linked memory path|记忆路径不存在或含链接|記憶路徑不存在或含連結|メモリのパスが存在しないか、リンクを含んでいます

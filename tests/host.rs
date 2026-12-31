@@ -121,6 +121,10 @@ impl Lab {
             .snapshot
             .unwrap()
     }
+    fn runs(&self, id: &str) -> Vec<Value> {
+        let report: Value = serde_json::from_str(&self.run(&["inspect", id, "--json"])).unwrap();
+        report["runs"].as_array().unwrap().clone()
+    }
 }
 impl Drop for Lab {
     fn drop(&mut self) {
@@ -293,6 +297,10 @@ fn provider_request(stream: &std::net::TcpStream) -> Value {
     reader.read_exact(&mut body).unwrap();
     serde_json::from_slice(&body).unwrap()
 }
+#[path = "host/runtime_contract.rs"]
+mod runtime_contract;
+#[path = "host/verification.rs"]
+mod verification;
 
 #[test]
 fn provider_stream_tool_result_and_usage() {
@@ -827,6 +835,68 @@ fn stop_preserves_visible_blocks_without_executing_pending_calls() {
 }
 
 #[test]
+fn killed_shell_requires_review_before_resuming_and_never_replays() {
+    let (mut lab, _listener) = ask_lab();
+    let id = lab.run(&["new"]);
+    let marker = lab.dir.path().join("once.txt");
+    #[cfg(windows)]
+    let command =
+        "[IO.File]::AppendAllText((Join-Path $pwd 'once.txt'),'x'); Start-Sleep -Milliseconds 1800";
+    #[cfg(unix)]
+    let command = "printf x >> once.txt; sleep 1.8";
+    lab.run(&["shell", &id, command]);
+    lab.run(&["shell", &id, "echo next-item"]);
+    let start = Instant::now();
+    while fs::read(&marker).unwrap_or_default() != b"x" {
+        assert!(start.elapsed() < Duration::from_secs(8));
+        thread::sleep(Duration::from_millis(15));
+    }
+    lab.server.kill().unwrap();
+    lab.server.wait().unwrap();
+    lab.server = Lab::serve(&lab.dir);
+    let recovered = lab.snapshot(&id);
+    assert_eq!(
+        recovered
+            .sessions
+            .iter()
+            .find(|s| s.id == id)
+            .unwrap()
+            .state,
+        "interrupted"
+    );
+    let r = &lab.runs(&id)[0];
+    assert_eq!(r["reason"], "interrupted", "{r}");
+    let op = r["operations"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(op["status"], "unknown");
+    assert_eq!(op["kind"], "shell");
+    let key = op["id"].to_string();
+    assert!(
+        lab.relay(json!({"op":"resume","id":id}))
+            .error
+            .contains("review")
+    );
+    assert_eq!(lab.snapshot(&id).queue.len(), 1);
+    assert!(
+        !lab.relay(json!({"op":"change","id":id,"field":"review_operation","value":"0"}))
+            .error
+            .is_empty()
+    );
+    lab.run(&["review", &id, &key]);
+    assert_eq!(lab.snapshot(&id).queue.len(), 1);
+    assert_eq!(lab.runs(&id)[0]["operations"][&key]["status"], "reviewed");
+    lab.server.kill().unwrap();
+    lab.server.wait().unwrap();
+    lab.server = Lab::serve(&lab.dir);
+    lab.run(&["resume", &id]);
+    assert!(lab.run(&["watch", &id]).contains("next-item"));
+    assert_eq!(fs::read(marker).unwrap(), b"x");
+}
+#[test]
 fn killed_host_does_not_reissue_inflight_request_or_start_paused_queue() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -847,6 +917,12 @@ fn killed_host_does_not_reissue_inflight_request_or_start_paused_queue() {
     lab.server = Lab::serve(&lab.dir);
     let paused = lab.snapshot(&id);
     assert_eq!(paused.sessions[0].state, "interrupted");
+    let runs = lab.runs(&id);
+    assert_eq!(runs[0]["reason"], "interrupted");
+    assert!(runs[0]["ended_at"].is_null());
+    assert_eq!(runs[0]["budget"]["attempts"], 1);
+    assert_eq!(runs[0]["budget"]["finalized"], false);
+    assert!(runs[0]["attempts"].is_null());
     assert_eq!(paused.sessions[0].worker, None);
     assert_eq!(paused.entries.len(), 2);
     assert_eq!(paused.entries[1].kind, "error");
@@ -1206,6 +1282,9 @@ fn ask_user_cancel_and_host_restart_do_not_accept_late_answers() {
     let stopped = lab.snapshot(&id);
     assert_eq!(stopped.sessions[0].state, "stopped");
     assert_eq!(stopped.entries[2].data["cancelled"], true);
+    let runs = lab.runs(&id);
+    assert_eq!(runs[0]["reason"], "stopped_by_user");
+    assert_eq!(runs[0]["tool_results"], 1);
     lab.run(&["send", &id, "again"]);
     respond(&listener, delta);
     wait_question(&lab, &id, 8);
@@ -1323,6 +1402,13 @@ fn metrics_count_every_attempt_not_frames_replays_or_waiting() {
     assert!(t.active_us >= t.model_us + 900_000);
     assert!(t.generation_us >= 10_000);
     assert_eq!(metrics, *lab.relay(sync(0)).metrics.unwrap());
+    let runs = lab.runs(&id);
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["attempts"], 2);
+    assert_eq!(runs[0]["retries"], 1);
+    assert_eq!(runs[0]["requests"][0]["reported_input"], 100);
+    assert_eq!(runs[0]["requests"][1]["reported_output"], 10);
+    assert_eq!(runs[0]["tool_results"], 0);
     assert!(
         metrics
             .context
@@ -1576,6 +1662,24 @@ fn steering_drains_after_all_tools_and_after_final_text_before_followups() {
     );
     lab.run(&["watch", &id]);
     assert!(lab.snapshot(&id).queue.is_empty());
+    let runs = lab.runs(&id);
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0]["run_id"], 1);
+    assert_eq!(runs[0]["reason"], "completed");
+    assert_eq!(runs[0]["attempts"], 3);
+    assert_eq!(runs[0]["tool_results"], 2);
+    assert_eq!(runs[1]["attempts"], 1);
+    let inputs = runs[0]["inputs"].as_array().unwrap();
+    assert_eq!(
+        inputs
+            .iter()
+            .map(|i| i["queue"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 3, 4, 5, 6]
+    );
+    assert!(inputs[1..].iter().all(|i| i["steering"] == true));
+    assert_eq!(runs[1]["inputs"][0]["queue"], 2);
+    assert!(runs[1]["inputs"][0]["queue_ms"].is_u64());
 }
 
 #[cfg(unix)]
@@ -1842,31 +1946,26 @@ fn peer_steering_preserves_identity_and_host_order() {
     assert_eq!(peers[1].text, "later");
 }
 
-#[cfg(unix)]
 #[test]
 fn rejected_native_steering_becomes_one_followup() {
-    use std::os::unix::fs::PermissionsExt;
-    let lab = Lab::new(TEMPLATE);
-    let path = lab.dir.path().join("pi");
-    fs::write(&path,r#"#!/bin/sh
-if [ "$1" = --version ]; then echo 1.10.0; exit; fi
-while read -r msg; do
-case "$msg" in
-*'get_available_models'*) echo '{"id":"models","data":{"models":[]}}';;
-*'get_state'*) echo '{"id":"state","data":{}}';;
-*'"type":"prompt"'*)
- echo '{"type":"message_start","message":{"role":"user"}}'
- case "$msg" in *'follow-me'*)
- echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"after"}]}}'
- echo '{"type":"agent_end"}';; esac;;
-*'"type":"steer"'*)
- echo '{"type":"response","id":"nous-steer-2","success":false,"error":"already ended"}'
- echo '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"before"}]}}'
- echo '{"type":"agent_end"}';;
-esac
-done
-"#).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut lab = Lab::new(TEMPLATE);
+    let path = lab
+        .dir
+        .path()
+        .join(format!("pi{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        Command::new("rustc")
+            .current_dir(lab.dir.path())
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/steer_pi.rs"
+            ))
+            .args(["--edition=2024", "-o"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
     lab.run(&["agent", "pi", "select", path.to_str().unwrap()]);
     let id = lab.run(&["run", "--model", "agent:pi/", "initial", "--detach"]);
     let deadline = Instant::now() + Duration::from_secs(8);
@@ -1890,6 +1989,97 @@ done
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(25));
     }
+    let runs = lab.runs(&id);
+    assert_eq!(runs.len(), 2);
+    for (index, run) in runs.iter().enumerate() {
+        assert_eq!(run["executor"], "pi");
+        assert_eq!(run["reason"], "completed");
+        assert!(run["attempts"].is_null());
+        assert_eq!(run["inputs"].as_array().unwrap().len(), 1);
+        assert_eq!(run["inputs"][0]["queue"], index + 1);
+        assert_eq!(run["inputs"][0]["steering"], false);
+    }
+    let wait = |lab: &Lab, id: &str| {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        while lab
+            .snapshot(id)
+            .sessions
+            .iter()
+            .any(|s| s.id == id && s.state == "running")
+        {
+            assert!(Instant::now() < deadline, "fixture timeout");
+            thread::sleep(Duration::from_millis(25));
+        }
+    };
+    let closed = lab.run(&["run", "--model", "agent:pi/", "close-now", "--detach"]);
+    wait(&lab, &closed);
+    assert_eq!(lab.runs(&closed)[0]["reason"], "external_disconnected");
+    let info: Value =
+        serde_json::from_str(&lab.run(&["inspect", &closed, "--last", "--json"])).unwrap();
+    let key = info["unresolved"][0].as_i64().expect("lost native receipt");
+    assert!(
+        lab.relay(json!({"op":"resume","id":closed}))
+            .error
+            .contains("review")
+    );
+    lab.run(&["review", &closed, &key.to_string()]);
+
+    // A resumed delegation can arrive before native model discovery finishes.
+    // Seed a paused v2 queue and hold the probe until the first refusal.
+    lab.run(&["shutdown"]);
+    lab.server.wait().unwrap();
+    let root = lab.dir.path();
+    let gate = root.join("hold-catalog");
+    fs::write(&gate, "").unwrap();
+    // Discovery joins all available adapters. Don't wait for unrelated
+    // applications installed on the machine running this Pi-only fixture.
+    for adapter in ["claude", "codex"] {
+        let dir = root.join("agents").join(adapter);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("state.json"), r#"{"preference":"custom"}"#).unwrap();
+    }
+    let route = "agent:pi/test/demo";
+    let header = json!({"version":2,"session":{"id":"cold","model":route,"state":"idle","path":root,"title":"test"},
+        "initialization":{"message":{"role":"user","content":"root"},"fingerprints":{}},"overrides":{}});
+    let item = json!({"id":1,"mode":"peer",
+        "text":json!({"personal":true,"from":"fixture","message_id":"cold","message":"queued-cold"}).to_string(),
+        "delegation":{"agent":"pi","model":route,"route":route,"effort":"high"}});
+    let queued = json!({"seq":1,"at":1,"event":{"enqueue":{"item":item,"images":[],"start":true}}});
+    let paused = json!({"seq":2,"at":2,"event":{"state":"stopped"}});
+    fs::write(
+        root.join("sessions/v2/cold.jsonl"),
+        format!("{header}\n{queued}\n{paused}\n"),
+    )
+    .unwrap();
+    lab.server = Lab::serve(&lab.dir);
+    let req = json!({"op":"resume","id":"cold"});
+    let error = lab.relay(req.clone()).error;
+    assert!(error.contains("catalog not ready"), "{error}");
+    let pending = lab.snapshot("cold");
+    assert_eq!(pending.queue.len(), 1);
+    let blocked = lab.runs("cold");
+    assert_eq!(blocked[0]["reason"], "catalog_unavailable");
+    assert_eq!(blocked[0]["status"], "not_admitted");
+    assert!(blocked[0]["run_id"].is_null());
+    assert_eq!(blocked[0]["blocked_queue"], 1);
+    fs::remove_file(gate).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !lab.snapshot("cold").catalog.metadata.contains_key(route) {
+        assert!(
+            Instant::now() < deadline,
+            "Pi catalog did not appear after releasing the fixture"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    let error = lab.relay(req).error;
+    assert!(error.is_empty(), "{error}");
+    wait(&lab, "cold");
+    let resumed = lab.runs("cold");
+    assert_eq!(resumed.len(), 2);
+    assert_eq!(resumed[1]["reason"], "completed");
+    assert_eq!(resumed[1]["inputs"][0]["queue"], 1);
+    assert_eq!(resumed[1]["inputs"][0]["source"], "personal_delegation");
+    assert!(lab.snapshot("cold").queue.is_empty());
 }
 
 #[test]
@@ -2974,6 +3164,10 @@ fn primary_task_wakes_same_journal_after_checkpoint_and_restart() {
     }
     lab.run(&["watch", PRIMARY]);
     wait_question(&lab, &target, 3);
+    assert_eq!(
+        lab.runs(&target)[0]["inputs"][0]["source"],
+        "personal_delegation"
+    );
     work(&lab, json!("organize"));
     assert!(!lab.snapshot(PRIMARY).tasks[0].notified);
     // A crashed worker is recovered as interrupted. That terminal receipt
@@ -2990,6 +3184,10 @@ fn primary_task_wakes_same_journal_after_checkpoint_and_restart() {
     });
     lab.run(&["watch", PRIMARY]);
     let snapshot = lab.snapshot(PRIMARY);
+    assert_eq!(
+        lab.runs(PRIMARY).last().unwrap()["inputs"][0]["source"],
+        "wake"
+    );
     assert!(
         snapshot
             .tasks

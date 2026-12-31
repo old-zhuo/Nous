@@ -18,7 +18,8 @@ VERSION = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf8"))["package"
 SETUP = "nous-windows-x64-setup.exe"
 ZIP = "nous-windows-x64.zip"
 LINUX = {name: f"nous-linux-{name}-musl.tar.gz" for name in ("x86_64", "aarch64")}
-ASSETS = {SETUP, ZIP, *LINUX.values()}
+WINDOWS = {SETUP, ZIP}
+ASSETS = WINDOWS | set(LINUX.values())
 DOCS = {"LICENSE", "README.md", "README.zh.md", "RELEASE.md", "vendor/README.md",
         "docs/maintenance.md", "docs/build.md", "docs/LICENSE-LUCIDE", "assets/LICENSE-BLOBATAR"}
 
@@ -104,7 +105,9 @@ def main():
         match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
         require(match and match[2] not in sums, f"Malformed or duplicate checksum {line}")
         sums[match[2]] = match[1]
-    require(set(sums) == ASSETS, "Release asset matrix does not match SHA256SUMS")
+    require(set(sums) in (WINDOWS, ASSETS), "Release asset matrix does not match SHA256SUMS")
+    if args.native_only:
+        require(native in sums, "No native archive in this release")
     for name, digest in sums.items():
         if args.native_only and name != native and not (native == ZIP and name == SETUP):
             continue

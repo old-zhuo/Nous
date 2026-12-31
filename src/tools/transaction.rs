@@ -1,23 +1,69 @@
 //! Optimistic file edits. Stage and sync outside the commit gate. Only the
 //! original-content check and atomic replacement serialize Nous writers.
 use super::*;
+use crate::attachments::identity;
+use std::io::Read;
+
+struct Original {
+    text: String,
+    stamp: String,
+    permissions: fs::Permissions,
+}
+
+impl Original {
+    fn read(mut file: fs::File) -> Result<Self> {
+        let stamp = identity(&file)?;
+        let permissions = file.metadata()?.permissions();
+        let mut text = String::new();
+        file.read_to_string(&mut text)?;
+        ensure!(identity(&file)? == stamp, "concurrent change; read again");
+        Ok(Self {
+            text,
+            stamp,
+            permissions,
+        })
+    }
+    fn verify(&self, path: &Path) -> Result<()> {
+        ensure!(!path.is_symlink(), "concurrent change; read again");
+        let mut options = fs::File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
+            // Exclude in-place writers while checking. Windows replacement
+            // requires closing this handle before persist.
+            options.share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE);
+        }
+        let mut file = options.open(path)?;
+        let mut current = String::new();
+        file.read_to_string(&mut current)?;
+        ensure!(
+            current == self.text
+                && !path.is_symlink()
+                && identity(&fs::File::open(path)?)? == self.stamp,
+            "concurrent change; read again"
+        );
+        Ok(())
+    }
+}
 
 pub(super) struct Write<'a> {
     path: &'a Path,
-    before: Option<String>,
+    before: Option<Original>,
     after: String,
 }
 impl<'a> Write<'a> {
     pub(super) fn prepare(path: &'a Path, op: &str, args: &Value) -> Result<Self> {
-        let before = match fs::read_to_string(path) {
-            Ok(text) => Some(text),
+        let before = match fs::File::open(path) {
+            Ok(file) => Some(Original::read(file)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.into()),
         };
         let after = match op {
             "write" => arg(args, "content")?.to_owned(),
             "edit" => {
-                let original = before.as_deref().context("file does not exist")?;
+                let original = &before.as_ref().context("file does not exist")?.text;
                 let from = arg(args, "old")?;
                 let to = arg(args, "new")?;
                 let at = original.find(from).context("old text must match once")?;
@@ -48,10 +94,8 @@ impl<'a> Write<'a> {
         let parent = self.path.parent().context("invalid file")?;
         fs::create_dir_all(parent)?;
         let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-        if self.before.is_some() {
-            staged
-                .as_file()
-                .set_permissions(fs::metadata(self.path)?.permissions())?
+        if let Some(old) = &self.before {
+            staged.as_file().set_permissions(old.permissions.clone())?
         }
         std::io::Write::write_all(&mut staged, self.after.as_bytes())?;
         staged.as_file().sync_all()?;
@@ -61,10 +105,7 @@ impl<'a> Write<'a> {
             static COMMIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let _gate = COMMIT.lock().unwrap_or_else(|err| err.into_inner());
             if let Some(old) = &self.before {
-                ensure!(
-                    !self.path.is_symlink() && fs::read_to_string(self.path)? == *old,
-                    "concurrent change; read again"
-                );
+                old.verify(self.path)?;
                 ensure!(!cancel.is_cancelled(), "cancelled");
                 staged.persist(self.path)?;
             } else {
@@ -74,10 +115,10 @@ impl<'a> Write<'a> {
         }
         let kind = match self.before.as_ref() {
             None => "created",
-            Some(old) if old == &self.after => "unchanged",
+            Some(old) if old.text == self.after => "unchanged",
             _ => "modified",
         };
-        let prev = self.before.as_deref().unwrap_or("");
+        let prev = self.before.as_ref().map_or("", |old| old.text.as_str());
         let patch = if prev.len() + self.after.len() < 500_000 {
             similar::TextDiff::from_lines(prev, &self.after)
                 .unified_diff()
@@ -102,6 +143,20 @@ impl<'a> Write<'a> {
 mod tests {
     use super::*;
     #[test]
+    fn equal_text_in_a_replaced_file_still_requires_a_fresh_edit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("report");
+        fs::write(&path, "same")?;
+        let tx = Write::prepare(&path, "edit", &json!({"old":"same","new":"overwritten"}))?;
+        fs::rename(&path, dir.path().join("original"))?;
+        fs::write(&path, "same")?;
+        let result = tx.commit("report", &CancellationToken::new());
+        assert!(result.is_err(), "a replaced target was overwritten");
+        assert_eq!(fs::read_to_string(&path)?, "same");
+        assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        Ok(())
+    }
+    #[test]
     fn stale_edit_and_cancel_do_not_overwrite_new_content() -> Result<()> {
         let d = tempfile::tempdir()?;
         let path = d.path().join("notes");
@@ -118,9 +173,12 @@ mod tests {
                 .contains("concurrent change")
         );
         let three = Write::prepare(&path, "write", &json!({"content":"late"}))?;
-        token.cancel();
+        fs::write(&path, "external")?;
         assert!(three.commit("notes", &token).is_err());
-        assert_eq!(fs::read_to_string(path)?, "first");
+        let four = Write::prepare(&path, "write", &json!({"content":"cancelled"}))?;
+        token.cancel();
+        assert!(four.commit("notes", &token).is_err());
+        assert_eq!(fs::read_to_string(path)?, "external");
         assert_eq!(fs::read_dir(d.path())?.count(), 1);
         Ok(())
     }

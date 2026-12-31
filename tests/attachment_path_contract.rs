@@ -19,6 +19,10 @@ use std::{
 fn token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
+// GetProcessIoCounters includes sibling tests. Keep the two full executable
+// reads in audit() outside the sparse selection measurement.
+#[cfg(windows)]
+static SELECTION_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn retry(start: Instant) {
     assert!(
         start.elapsed() < Duration::from_secs(15),
@@ -229,6 +233,8 @@ impl Lab {
                 if p.starts_with(self.home.join("hosts"))
                     && p.file_name() == Path::new(env!("CARGO_BIN_EXE_nous")).file_name()
                 {
+                    #[cfg(windows)]
+                    let _guard = SELECTION_IO.lock().unwrap();
                     assert!(fs::read(&p).unwrap() == fs::read(env!("CARGO_BIN_EXE_nous")).unwrap());
                     continue;
                 }
@@ -494,11 +500,14 @@ fn sparse_file_tail_without_full_read() {
         write!(f, "needle {hit}\n{hidden}").unwrap();
     }
     #[cfg(windows)]
+    let gate = SELECTION_IO.lock().unwrap();
+    #[cfg(windows)]
     let before = bytes_read(None);
     let a = select(&path).unwrap();
     #[cfg(windows)]
     {
         let delta = bytes_read(None) - before;
+        drop(gate);
         eprintln!("selection process read bytes: {delta}");
         assert!(delta < 16 << 20);
     }

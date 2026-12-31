@@ -133,6 +133,12 @@ pub async fn daemon() -> Result<()> {
     let lock = fs::File::create(home().join("daemon.lock"))?;
     lock.try_lock().context("a host is already running")?;
     #[cfg(windows)]
+    if let Err(e) = crate::owned_process::supervise_host() {
+        // Retain access to journals and built-in features. Process::spawn
+        // reports this same failure instead of starting unsupervised work.
+        eprintln!("{e}");
+    }
+    #[cfg(windows)]
     fs::write(home().join("pipe"), uuid::Uuid::new_v4().to_string())?;
     let listener = ListenerOptions::new()
         .name(endpoint()?)

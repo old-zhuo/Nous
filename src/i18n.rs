@@ -115,6 +115,14 @@ pub fn diagnostic(text: &str) -> String {
     }
     let mut out = text.to_string();
     for key in [
+        "Token budget warning",
+        "Token budget reached",
+        "Token budget exceeded",
+        "Token usage incomplete",
+        "Token balance unknown",
+        "Remaining tokens",
+        "Tokens over limit",
+        "Only reported usage included",
         "stream interrupted before finish",
         "Sign in with OpenAI again",
         "Configure a DeepSeek API key on this host",
