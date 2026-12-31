@@ -1,0 +1,1238 @@
+# en|zh-CN|zh-TW|ja
+Automatic|跟随系统|跟隨系統|システムに合わせる
+Language|界面语言|介面語言|表示言語
+Overview|概览|總覽|概要
+NOUS   /   OVERVIEW|NOUS   /   工作区概览|NOUS   /   工作區總覽|NOUS   /   ワークスペース一覧
+Where shall we work?|从哪个项目开始？|要從哪個專案開始？|どのプロジェクトから始めますか？
+Across your workspaces|所有工作区|所有工作區|すべてのワークスペース
+Choose a project to start. Your sessions stay on the machine that runs them.|选择项目开始工作。会话保存在运行它的主机上。|選擇專案開始工作。對話會保存在執行該工作的主機上。|プロジェクトを選んでください。セッションは実行先のホストに保存されます。
+Choose a model|选择模型|選擇模型|モデルを選択
+Connect OpenAI, DeepSeek or a local model.|登录 OpenAI、配置 DeepSeek 或使用本地模型。|登入 OpenAI、設定 DeepSeek 或使用本機模型。|OpenAI にログインするか、DeepSeek やローカルモデルを設定します。
+Work directly|直接操作|直接操作|そのまま実行
+Tools operate with your OS permissions, without approval prompts.|工具使用你的系统权限执行操作，不会逐次请求批准。|工具會以你的系統權限執行，不會逐次詢問。|ツールは確認を求めず、ユーザーの OS 権限で動作します。
+Keep going|随时回来|隨時回來|いつでも再開
+Close the window and return later. The host keeps working.|关闭窗口后，主机仍会继续工作。|關閉視窗後，主機仍會繼續工作。|ウィンドウを閉じてもホストは処理を続けます。
+This computer|本机|本機|このコンピューター
+Connecting…|正在连接…|連線中…|接続中…
+New session|新建会话|新增對話|新規セッション
+A fresh session|新会话|新對話|新しいセッション
+Describe a task below. Use Shift + Enter for a new line, or ! to run a command.|在下方描述任务。Shift + Enter 换行，以 ! 开头可运行命令。|在下方說明工作內容。按 Shift + Enter 換行，輸入 ! 執行指令。|下に依頼内容を入力してください。Shift + Enter で改行、先頭に ! を付けるとコマンドを実行します。
+Open project|打开项目|開啟專案|プロジェクトを開く
+Open folder|打开文件夹|開啟資料夾|フォルダーを開く
+Connect over SSH|连接 SSH 主机|連線至 SSH 主機|SSH で接続
+Run across projects|跨项目执行|跨專案執行|複数のプロジェクトで実行
+Settings|设置|設定|設定
+Toggle sidebar|切换侧栏|顯示或隱藏側邊欄|サイドバーを切り替え
+Find session|查找会话|尋找對話|セッションを検索
+Find a session|查找会话|尋找對話|セッションを検索
+Dark theme|深色主题|深色主題|ダークテーマ
+Light theme|浅色主题|淺色主題|ライトテーマ
+All workspaces|全部工作区|全部工作區|すべてのワークスペース
+Show more|显示更多|顯示更多|さらに表示
+Session actions|会话操作|對話操作|セッションの操作
+Copy|复制|複製|コピー
+1 message|1条消息|1則訊息|1件のメッセージ
+{count} messages|{count}条消息|{count}則訊息|{count}件のメッセージ
+Jump to latest|跳至最新消息|跳至最新訊息|最新のメッセージへ
+Reload host configuration|重新加载主机配置|重新載入主機設定|ホスト設定を再読み込み
+Dismiss|关闭|關閉|閉じる
+Resume paused queue|继续处理队列|繼續處理佇列|キューを再開
+Stop|停止|停止|停止
+Send while running|运行时发送方式|執行時傳送方式|実行中の送信方法
+Send immediately after tool calls|工具调用后立即发送|工具呼叫後立即傳送|ツール呼び出し後すぐに送信
+Send when the run finishes|运行完成后发送|執行完成後傳送|実行完了後に送信
+Use alternate send timing while running|运行时使用另一种发送方式|執行時使用另一種傳送方式|実行中に別の送信方法を使う
+Queue|加入队列|加入佇列|キューに追加
+Send|发送|傳送|送信
+Shift + Enter for a new line|Shift + Enter 换行|Shift + Enter 換行|Shift + Enter で改行
+Delete session|删除会话|刪除對話|セッションを削除
+Delete|删除|刪除|削除
+This permanently deletes the conversation, not the project files.|会话记录将被永久删除，项目文件不受影响。|對話記錄將永久刪除，不影響專案檔案。|会話履歴は完全に削除されます。プロジェクトファイルは削除されません。
+Stop the session and clear its queue before deleting it|请先停止会话并清空队列，再删除会话|請先停止對話並清空佇列，再刪除對話|セッションを停止し、キューを空にしてから削除してください
+Disconnect linked sessions before deleting this session|请先断开与其他会话的连接，再删除会话|請先中斷與其他對話的連線，再刪除對話|他のセッションとの接続を解除してから削除してください
+Session changed. Review it before deleting|会话内容已变更，请重新查看后再删除|對話內容已變更，請重新確認後再刪除|セッションが変更されました。内容を確認してから削除してください
+Rename session|重命名会话|重新命名對話|セッション名を変更
+HOST|主机|主機|ホスト
+PROJECT DIRECTORY|项目目录|專案目錄|プロジェクトの場所
+Filter titles and paths, or press Enter to search messages on this host.|筛选标题和路径，或按 Enter 搜索本机消息。|篩選標題和路徑，或按 Enter 搜尋此主機的訊息。|タイトルとパスで絞り込みます。Enter でこのホストのメッセージを検索します。
+Choose folder…|选择文件夹…|選擇資料夾…|フォルダーを選択…
+Browse|浏览|瀏覽|参照
+Save|保存|儲存|保存
+Create|创建|建立|作成
+Start|开始|開始|開始
+A separate session per project. Each uses the model shown below.|每个项目独立创建会话，使用下方所示的模型。|各專案會建立獨立對話，使用下方顯示的模型。|各プロジェクトに個別のセッションを作成し、下記のモデルを使用します。
+Rename|重命名|重新命名|名前を変更
+Unpin|取消置顶|取消釘選|ピン留めを解除
+Pin|置顶|釘選|ピン留め
+Summarize context|压缩上下文|壓縮上下文|コンテキストを要約
+Copy project path|复制项目路径|複製專案路徑|プロジェクトのパスをコピー
+Reload host|重载主机配置|重新載入主機設定|ホスト設定を再読み込み
+Parent directory|上级目录|上層目錄|親フォルダー
+Connection lost · reconnecting automatically|连接中断，正在自动重连|連線中斷，正在自動重新連線|接続が切れました。再接続中です
+Offline · request not sent|主机离线，请求未发送|主機離線，未送出要求|オフラインのため送信できませんでした
+Failed|失败|失敗|失敗
+OUTPUT|输出|輸出|出力
+No output|无输出|沒有輸出|出力なし
+You|你|你|あなた
+Agent|智能体|代理程式|エージェント
+Error|错误|錯誤|エラー
+Context summary|上下文摘要|上下文摘要|コンテキストの要約
+Command|命令|指令|コマンド
+Output|输出|輸出|出力
+Partial|未完成|未完成|途中までの出力
+Host|主机|主機|ホスト
+Thinking|思考|思考|思考
+Finished thinking|思考完成|思考完成|思考完了
+Xiaomi MiMo API|小米 MiMo 按量付费|小米 MiMo 按量付費|Xiaomi MiMo 従量課金
+Xiaomi MiMo Token Plan|小米 MiMo Token Plan|小米 MiMo Token Plan|Xiaomi MiMo Token Plan
+Read|读取|讀取|読み取り
+Write|写入|寫入|書き込み
+Edit|编辑|編輯|編集
+Web search|网页搜索|網頁搜尋|ウェブ検索
+Web fetch|网页获取|網頁擷取|ウェブ取得
+Arguments|参数|引數|引数
+Cancelled|已取消|已取消|キャンセル済み
+Preparing…|生成中…|產生中…|準備中…
+Waiting|等待执行|等候執行|待機中
+Preparing tools|准备调用工具|準備呼叫工具|ツールを準備中
+Writing|生成中|產生中|生成中
+Summarizing|正在压缩上下文|正在壓縮上下文|コンテキストを要約中
+Running…|运行中…|執行中…|実行中…
+now|刚刚|剛剛|今
+m|分钟|分鐘|分
+h|小时|小時|時間
+d|天|天|日
+online|在线|上線|オンライン
+Online · Local|在线 · 本地|上線 · 本機|オンライン · ローカル
+Offline · Local|离线 · 本地|離線 · 本機|オフライン · ローカル
+Awaiting reply|待回答|待回答|回答待ち
+Completed · unread|已完成 · 未读|已完成 · 未讀|完了 · 未読
+Completed|已完成|已完成|完了
+Needs attention|需关注|需注意|要確認
+running|运行中|執行中|実行中
+idle|空闲|閒置|待機中
+interrupted|已中断|已中斷|中断
+stopped|已停止|已停止|停止済み
+failed|失败|失敗|失敗
+sessions|会话|對話|セッション
+steer|下一步|下一步|次のステップ
+follow|完成后|完成後|完了後
+compact|压缩|壓縮|要約
+shell|命令行|命令列|シェル
+Ask for a change, or type ! to run a command…|描述你想要的修改，或输入 ! 运行命令…|說明想要的修改，或輸入 ! 執行指令…|変更内容を入力するか、! でコマンドを実行…
+One prompt, a fresh session in each selected project…|输入任务，在每个所选项目中新建会话…|輸入工作內容，在各選取的專案中新增對話…|選択した各プロジェクトで新規セッションを開始…
+Providers & models|服务商与模型|服務供應商與模型|プロバイダーとモデル
+Credentials and requests stay on this host.|凭据保存在此主机，请求也由它发出。|憑證保存在此主機，要求也由此主機送出。|認証情報の保存とリクエストの送信はこのホストで行います。
+Continue with OpenAI|使用 OpenAI 继续|使用 OpenAI 繼續|OpenAI で続行
+Waiting for browser…|等待浏览器授权…|等待瀏覽器授權…|ブラウザーでの認証を待っています…
+Signed in. Return to Nous.|已登录。请返回 Nous。|已登入。請返回 Nous。|ログインしました。Nous に戻ってください。
+Sign-in failed. Return to Nous.|登录失败。请返回 Nous。|登入失敗。請返回 Nous。|ログインできませんでした。Nous に戻ってください。
+Sign out|注销|登出|ログアウト
+Switch|切换|切換|切り替え
+Usage & limits|用量与限额|用量與額度|使用量と上限
+Refresh models|刷新模型|重新整理模型|モデルを更新
+Refreshing…|正在刷新…|正在重新整理…|更新中…
+Saved on host|已保存到主机|已儲存至主機|ホストに保存済み
+Environment|环境变量|環境變數|環境変数
+Not configured|未配置|尚未設定|未設定
+Save key|保存密钥|儲存金鑰|キーを保存
+Remove key|移除密钥|移除金鑰|キーを削除
+DeepSeek bills search and fetch separately. If the key is missing, rejected, out of credit or rate-limited, searches go to Exa for free and this host fetches pages directly.|DeepSeek 搜索和抓取单独计费。无密钥、鉴权失败、余额不足或限流时使用 Exa 免费搜索，由本机直接抓取网页。|DeepSeek 搜尋和擷取另計費。無金鑰、驗證失敗、餘額不足或限流時使用 Exa 免費搜尋，由本機直接擷取網頁。|DeepSeek の検索と取得は別料金です。キー未設定・認証失敗・残高不足・レート制限時は Exa で無料検索でき、このホストがページを直接取得します。
+Default model|默认模型|預設模型|既定のモデル
+Default|默认|預設|既定
+Reasoning|推理强度|推理強度|推論レベル
+none|关闭|關閉|オフ
+minimal|最低|最低|最小
+low|低|低|低
+medium|中|中|中
+high|高|高|高
+xhigh|极高|極高|非常に高い
+max|最高|最高|最大
+Priority|优先处理|優先處理|優先処理
+Context|上下文|上下文|コンテキスト
+Cached|缓存命中|快取命中|キャッシュ利用
+Image|图片|圖片|画像
+Attach image|添加图片|加入圖片|画像を添付
+Remove|移除|移除|削除
+Enter a task and select a project|请输入任务并选择项目|請輸入工作內容並選擇專案|依頼を入力し、プロジェクトを選択してください
+A selected host is offline|所选主机离线|選取的主機已離線|選択したホストがオフラインです
+Configuration changed on disk; reopen to avoid overwriting changes|磁盘上的配置已变更，请重新打开以免覆盖|磁碟上的設定已變更，請重新開啟以免覆寫|設定ファイルが変更されました。上書きを避けるため開き直してください
+Stopped by user|用户已停止|使用者已停止|ユーザーが停止しました
+Compact context|压缩上下文|壓縮上下文|コンテキストを要約
+unknown host|未知主机|未知主機|不明なホスト
+unknown session|未知会话|未知對話|不明なセッション
+unknown model|未知模型|未知模型|不明なモデル
+model not found|找不到模型|找不到模型|モデルが見つかりません
+model missing; change model or reload configuration|当前模型不可用，请切换模型或重载配置|目前的模型無法使用，請切換模型或重新載入設定|モデルを利用できません。モデルを変更するか設定を再読み込みしてください
+enter an existing absolute project directory or ~/path on this host|请输入此主机上已存在的项目绝对路径或 ~/路径|請輸入此主機上現有專案的絕對路徑或 ~/路徑|このホストに存在するプロジェクトの絶対パスまたは ~/ からのパスを入力してください
+invalid model URL|模型地址无效|模型網址無效|モデルの URL が無効です
+stream interrupted before finish|响应流提前中断|回應串流提前中斷|応答ストリームが途中で切断されました
+Configure a DeepSeek API key on this host|请为此主机配置 DeepSeek API 密钥|請為此主機設定 DeepSeek API 金鑰|このホストに DeepSeek API キーを設定してください
+Sign in with OpenAI again|请重新登录 OpenAI|請重新登入 OpenAI|OpenAI に再ログインしてください
+Login expired|登录已超时|登入逾時|ログインの有効期限が切れました
+Missing OAuth code|缺少 OAuth 授权码|缺少 OAuth 授權碼|OAuth 認証コードがありません
+OpenAI authorization declined|已拒绝 OpenAI 授权|已拒絕 OpenAI 授權|OpenAI の認証が拒否されました
+OpenAI plan usage not authorized|未授权使用 OpenAI 订阅|未授權使用 OpenAI 訂閱|OpenAI プランの利用が許可されていません
+Signed out locally. Revocation not confirmed; check OpenAI settings.|本机已注销，未确认远端撤销。请检查 OpenAI 设置。|本機已登出，未確認遠端撤銷。請檢查 OpenAI 設定。|ローカルでログアウトしました。失効を確認できません。OpenAI の設定を確認してください。
+Select a model with image input|请选择支持图片输入的模型|請選擇支援圖片輸入的模型|画像入力対応モデルを選択してください
+Invalid or oversized image|图片无效或过大|圖片無效或過大|画像が無効かサイズが大きすぎます
+Image exceeds 8 MiB|单张图片不能超过 8 MiB|單張圖片不可超過 8 MiB|画像が 8 MiB を超えています
+Unsupported reasoning effort|模型不支持此推理强度|模型不支援此推理強度|サポートされていない推論レベルです
+subscription_sharing_usage_limit_exceeded|已达到 OpenAI 用量限制，请查看用量，恢复后点击刷新模型。|已達 OpenAI 用量限制，請查看用量，恢復後重新整理模型。|OpenAI の利用上限に達しました。使用量を確認し、回復後にモデルを更新してください。
+subscription_sharing_usage_unavailable|订阅额度暂不可用|訂閱額度暫時無法使用|現在プランを利用できません
+connection closed.|连接已关闭。|連線已關閉。|接続が閉じられました。
+Context too large. Shorten the message or switch models.|上下文过长，请缩短消息或切换模型。|上下文過長，請縮短訊息或切換模型。|コンテキストが長すぎます。入力を短くするかモデルを切り替えてください。
+Persistent coding agents, here and over SSH|在本地或 SSH 主机上持续运行编程智能体|在本機或 SSH 主機上持續執行程式設計代理|ローカルと SSH で動作し続けるコーディングエージェント
+Run host|前台运行主机|在前景執行主機|ホストを起動
+Launch desktop|打开桌面应用|開啟桌面應用程式|デスクトップアプリを起動
+Relay NDJSON over SSH|通过 SSH 中继 NDJSON|透過 SSH 轉送 NDJSON|SSH 経由で NDJSON を中継
+Create configuration|创建初始配置|建立初始設定|初期設定を作成
+List sessions|列出会话|列出對話|セッションを一覧表示
+List hosts|列出主机|列出主機|ホストを一覧表示
+List models|列出模型|列出模型|モデルを一覧表示
+Start a new task|新建并执行任务|建立並執行工作|新しいタスクを開始
+Run command|执行命令|執行指令|コマンドを実行
+Follow session|跟踪会话输出|追蹤對話輸出|セッションの出力を追跡
+Change session settings|修改会话设置|變更對話設定|セッション設定を変更
+Export transcript|导出记录|匯出紀錄|履歴をエクスポート
+Show session|显示会话|顯示對話|セッションを表示
+Shut down host|关闭主机服务|關閉主機服務|ホストを終了
+Remove from queue|移出队列|從佇列移除|キューから削除
+Run extension|运行扩展|執行擴充功能|拡張機能を実行
+user|用户|使用者|ユーザー
+assistant|助手|助理|アシスタント
+tool|工具|工具|ツール
+error|错误|錯誤|エラー
+notice|提示|提示|お知らせ
+summary|摘要|摘要|要約
+command|命令|指令|コマンド
+output|输出|輸出|出力
+partial|未完成|未完成|途中までの出力
+unknown mode|未知模式|未知模式|不明なモード
+empty message|消息不能为空|訊息不可空白|メッセージが空です
+no paused queue to resume|没有暂停的队列|沒有暫停的佇列|再開できるキューはありません
+not running|未在运行|尚未執行|実行されていません
+already started|已开始|已開始|すでに開始されています
+empty value|值不能为空|值不可空白|値が空です
+unknown field|未知字段|未知欄位|不明なフィールド
+host has active sessions|主机仍有运行中的会话|主機上仍有執行中的對話|実行中のセッションがあります
+host stopping|主机正在关闭|主機正在關閉|ホストを停止中です
+Invalid API key|密钥无效|金鑰無效|API キーが無効です
+Protocol mismatch. Update nous on both hosts.|协议不匹配，请更新两端的 Nous。|通訊協定不符，請更新兩端的 Nous。|プロトコルが一致しません。両方の Nous を更新してください。
+Host stopped before this turn finished. Check any side effects before resuming.|本轮完成前主机已停止。请在继续前检查已执行的操作。|本輪完成前主機已停止。繼續前請檢查已執行的操作。|処理中にホストが停止しました。再開前に実行済みの操作を確認してください。
+empty provider response|模型返回空响应|模型回傳空白回應|モデルの応答が空です
+cancelled|已取消|已取消|キャンセルしました
+DeepSeek API Key|DeepSeek API 密钥|DeepSeek API 金鑰|DeepSeek API キー
+tokens|令牌|權杖|トークン
+Input|输入|輸入|入力
+Last request|最近一次请求|上次請求|前回のリクエスト
+OpenAI account changed|OpenAI 账户已切换|已切換 OpenAI 帳戶|OpenAI アカウントが変更されました
+OpenAI identity mismatch|OpenAI 账户不匹配|OpenAI 帳戶不符|OpenAI アカウントが一致しません
+Invalid authorization URL|授权地址无效|授權網址無效|認証 URL が無効です
+Invalid callback URL|回调地址无效|回呼網址無效|コールバック URL が無効です
+Invalid OAuth client|OAuth 客户端不匹配|OAuth 用戶端不符|OAuth クライアントが一致しません
+Invalid ID token claims|身份令牌校验失败|身分權杖驗證失敗|ID トークンの検証に失敗しました
+Invalid ID signature|身份令牌签名无效|身分權杖簽章無效|ID トークンの署名が無効です
+OAuth state mismatch|登录会话不匹配|登入工作階段不符|認証セッションが一致しません
+Priority not available|当前模型不支持优先服务|目前的模型不支援優先服務|優先サービスを利用できません
+Empty summary|摘要为空|摘要為空|要約が空です
+Invalid model catalog|模型列表无效|模型清單無效|モデル一覧が無効です
+Request failed|请求失败|請求失敗|リクエストに失敗しました
+Shell|终端|終端機|ターミナル
+no such action|没有此操作|沒有此操作|操作が見つかりません
+provider output limit reached|已达到模型输出上限|已達模型輸出上限|モデルの出力上限に達しました
+invalid tool call|工具调用无效|工具呼叫無效|ツール呼び出しが無効です
+Missing query|缺少搜索词|缺少搜尋詞|検索語がありません
+Missing URL|缺少网址|缺少網址|URL がありません
+Expected 1–128 characters|请输入 1 至 128 个字符|請輸入 1 至 128 個字元|1～128 文字で入力してください
+Expected HTTP(S) URL without credentials|请使用不含凭据的 HTTP(S) 网址|請使用不含憑證的 HTTP(S) 網址|認証情報を含まない HTTP(S) URL を使用してください
+Enable plan usage|授权使用订阅|授權使用訂閱|プラン利用を許可
+subscription_sharing_user_not_eligible|当前用户或工作区不允许使用此订阅|目前的使用者或工作區無法使用此訂閱|このユーザーまたはワークスペースではプランを利用できません
+subscription_sharing_unsupported_capability|订阅不支持此请求参数|訂閱不支援此請求參數|プランがこのリクエスト項目に対応していません
+subscription_sharing_user_unavailable|暂时无法获取账户信息|暫時無法取得帳戶資訊|アカウント情報を取得できません
+Print this message or the help of the given subcommand(s)|显示此帮助或指定子命令的帮助|顯示本說明或指定子命令的說明|このヘルプまたはサブコマンドのヘルプを表示
+Print version|显示版本|顯示版本|バージョンを表示
+Print help|显示帮助|顯示說明|ヘルプを表示
+Usage:|用法：|用法：|使い方：
+Arguments:|参数：|引數：|引数：
+Options:|选项：|選項：|オプション：
+Commands:|命令：|指令：|コマンド：
+[default:|[默认值：|[預設值：|[既定値：
+[OPTIONS]|[选项]|[選項]|[オプション]
+[COMMAND]|[命令]|[指令]|[コマンド]
+error:|错误：|錯誤：|エラー：
+the following required arguments were not provided:|缺少以下必需参数：|缺少下列必要引數：|次の必須引数がありません：
+unrecognized subcommand|无法识别的子命令|無法辨識的子命令|不明なサブコマンド
+unexpected argument|不支持的参数|不支援的引數|予期しない引数
+For more information, try '--help'.|使用 '--help' 查看详细说明。|使用 '--help' 查看詳細說明。|詳しくは '--help' をご覧ください。
+a similar subcommand exists:|相近的子命令：|類似的子命令：|類似のサブコマンド：
+a similar argument exists:|相近的参数：|類似的引數：|類似の引数：
+tip:|提示：|提示：|ヒント：
+invalid value|无效值|無效值|無効な値
+possible values:|有效值：|可用值：|使用可能な値：
+but none was supplied|但尚未提供|但尚未提供|値が指定されていません
+a value is required for|以下选项需要指定值|下列選項需指定值|次のオプションに値が必要です
+Set this environment variable and restart the host|设置以下环境变量后重启主机服务|設定下列環境變數後重新啟動主機服務|次の環境変数を設定してホストを再起動してください
+model needs an HTTP(S) URL and id|模型需要 HTTP(S) 网址和 ID|模型需要 HTTP(S) 網址和 ID|モデルの HTTP(S) URL と ID が必要です
+define at least one [[models]]|请至少配置一个 [[models]]|請至少設定一個 [[models]]|[[models]] を 1 つ以上設定してください
+extra must be a table|extra 必须是表|extra 必須是表格|extra はテーブルで指定してください
+tool schema must be an object|工具架构必须是对象|工具結構描述必須是物件|ツールスキーマにはオブジェクトを指定してください
+invalid or duplicate extension|扩展无效或重名|擴充功能無效或重複|無効または重複した拡張機能
+invalid or duplicate host|主机无效或重名|主機無效或重複|無効または重複したホスト
+unsupported API|不支持的 API|不支援的 API|未対応の API
+invalid/duplicate model|模型无效或重名|模型無效或重複|無効または重複したモデル
+invalid extension|扩展无效|擴充功能無效|無効な拡張機能
+invalid reply; check remote login banner and protocol version|响应无效，请检查远程登录横幅和协议版本|回應無效，請檢查遠端登入訊息和通訊協定版本|応答が無効です。リモートログイン時の表示とプロトコルのバージョンを確認してください
+host exited|主机服务已退出|主機服務已結束|ホストが終了しました
+remote binary must be a simple path|远程程序需使用简单路径|遠端程式需使用簡單路徑|リモートの実行ファイルには単純なパスを指定してください
+old text must match once|原文必须恰好匹配一次|原文必須剛好符合一次|元のテキストが 1 か所だけ一致する必要があります
+file does not exist|文件不存在|檔案不存在|ファイルがありません
+invalid file|文件无效|檔案無效|ファイルが無効です
+concurrent change; read again|文件已被修改，请重新读取|檔案已變更，請重新讀取|ファイルが変更されました。再度読み込んでください
+unknown tool|未知工具|未知工具|不明なツール
+missing session|找不到会话|找不到對話|セッションが見つかりません
+build both executables with cargo build|请用 cargo build 编译两个程序|請用 cargo build 編譯兩個程式|cargo build で両方の実行ファイルをビルドしてください
+General|常规|一般|一般
+Appearance|外观|外觀|外観
+Hosts & connections|主机与连接|主機與連線|ホストと接続
+Keyboard shortcuts|快捷键|快速鍵|キーボードショートカット
+Workspace|工作区|工作區|ワークスペース
+Conversations|会话|對話|セッション
+Local data|本地数据|本機資料|ローカルデータ
+On launch|启动时打开|啟動時開啟|起動時に開く
+Last session|上次的会话|上次的對話|前回のセッション
+Show sidebar|显示侧栏|顯示側邊欄|サイドバーを表示
+Expand tool details|展开工具详情|展開工具詳情|ツールの詳細を展開
+Follow new messages|自动跟随新消息|自動跟隨新訊息|新しいメッセージを追跡
+Configuration file|配置文件|設定檔|設定ファイル
+Open folder location|打开所在目录|開啟所在資料夾|フォルダーを開く
+New line|换行|換行|改行
+Add host|添加主机|新增主機|ホストを追加
+Edit host|编辑主机|編輯主機|ホストを編集
+Remove host|移除主机|移除主機|ホストを削除
+Name|主机名称|主機名稱|ホスト名
+SSH alias or address|SSH 别名或地址|SSH 別名或位址|SSH エイリアスまたはアドレス
+Remote files will not be deleted.|仅从主机列表移除，不会删除远程文件。|僅從主機清單移除，不會刪除遠端檔案。|リストからのみ削除します。リモートファイルは削除されません。
+Cancel|取消|取消|キャンセル
+Model center|模型中心|模型中心|モデルセンター
+Models|模型|模型|モデル
+Search all settings…|搜索所有设置…|搜尋所有設定…|すべての設定を検索…
+No matching settings|未找到相关设置|找不到相關設定|該当する設定はありません
+Theme|主题|主題|テーマ
+Interface|界面|介面|インターフェース
+Could not save preferences|无法保存偏好设置|無法儲存偏好設定|環境設定を保存できませんでした
+Check host name and address|名称须唯一且仅含英文字母、数字、短横线或下划线，不能使用 local。请填写不含空格的地址。|名稱須唯一且僅含英文字母、數字、短橫線或底線，不可使用 local。請填寫不含空格的位址。|名前は local 以外の一意の英数字、ハイフン、下線で指定してください。アドレスに空白は使えません。
+Could not update hosts|无法读取或更新主机配置。请检查本地配置文件。|無法讀取或更新主機設定。請檢查本機設定檔。|ホスト設定を読み取るか更新できません。設定ファイルを確認してください。
+Reopen Nous to apply connection changes.|重新打开 Nous 后，连接更改才会生效。|重新開啟 Nous 後，連線變更才會生效。|接続の変更は Nous を開き直すと反映されます。
+Pending restart|待重启|待重新啟動|再起動待ち
+Account|账号|帳號|アカウント
+Fast mode|Fast 模式|Fast 模式|Fast モード
+Changes apply next turn|参数更改将在下一轮生效|參數變更將於下一輪生效|変更は次のターンに適用
+Favorites|收藏|收藏|お気に入り
+Channels|渠道|管道|チャンネル
+Reset model parameters|恢复模型默认参数|還原模型預設參數|モデルの既定値に戻す
+Model settings|模型设置|模型設定|モデル設定
+Default effort|默认思考强度|預設思考強度|既定の推論レベル
+Restore automatic parameters|恢复自动参数|還原自動參數|自動設定に戻す
+Auto · tokens, K or M|自动 · 可输入令牌数、K 或 M|自動 · 可輸入令牌數、K 或 M|自動 · トークン数、K、M
+Invalid context length|请输入正整数令牌数，不能超过已确认的上限|請輸入正整數令牌數，不可超過已確認的上限|確認済みの上限以内で正の整数を入力してください
+Context length|上下文长度|上下文長度|コンテキスト長
+Recommended|渠道推荐|管道建議|推奨
+Known maximum|已知上限|已知上限|既知の上限
+In use|当前生效|目前生效|現在の値
+Unknown|未知|未知|不明
+Blank follows discovery. Verify larger windows with your provider.|留空即自动。增大窗口前，请确认渠道支持该长度。|留空即自動。增大視窗前，請確認管道支援該長度。|空欄は自動。拡張前にプロバイダーの対応状況を確認してください。
+Choose another default model first|请先选择其他默认模型|請先選擇其他預設模型|先に別の既定モデルを選択してください
+No models found|未找到模型|找不到模型|モデルが見つかりません
+All models|全部模型|所有模型|すべてのモデル
+Enabled|启用|啟用|有効
+Hidden|隐藏|隱藏|非表示
+Disabled|停用|停用|無効
+Add channel|添加渠道|新增管道|チャンネルを追加
+Edit channel|编辑渠道|編輯管道|チャンネルを編集
+Remove channel|移除渠道|移除管道|チャンネルを削除
+Invalid channel|请检查渠道名称和地址|請檢查管道名稱和位址|チャンネル名と URL を確認してください
+Duplicate channel name|渠道名称已存在|管道名稱已存在|チャンネル名は使用されています
+Channel name|渠道名称|管道名稱|チャンネル名
+Optional API key|API Key（可选）|API Key（選填）|API キー（任意）
+Leave blank to keep the key for the same URL|地址不变时留空保留原密钥|位址不變時留空保留原金鑰|同じ URL で空欄にすると既存のキーを保持
+Requires /models and /chat/completions|需支持 /models 和 /chat/completions|需支援 /models 與 /chat/completions|/models と /chat/completions が必要です
+Verify & save|验证并保存|驗證並儲存|検証して保存
+Existing sessions keep their history.|已有会话记录将保留。|現有對話紀錄將保留。|既存の履歴は保持されます。
+Compatible API or local server|兼容 API 或本地服务|相容 API 或本機服務|互換 API またはローカルサーバー
+All channels|全部渠道|所有管道|すべてのチャンネル
+No key|无密钥|無金鑰|キーなし
+Search models or channels…|搜索模型或渠道…|搜尋模型或管道…|モデルまたはチャンネルを検索…
+After saving|保存后|儲存後|保存後
+Compression budget|压缩预算|壓縮預算|圧縮予算
+Chat history|聊天历史|聊天歷史|チャット履歴
+Conversation Tree|对话树|對話樹|会話ツリー
+Find a node|搜索节点|搜尋節點|ノードを検索
+Switch here|切换到此处|切換至此處|このノードに切り替える
+Stop, resolve the queue and refresh to switch.|请先停止任务、处理队列并刷新。|請先停止工作、處理佇列並重新整理。|タスクを停止し、キューを処理して更新してください。
+Edit message|编辑消息|編輯訊息|メッセージを編集
+Resend|重新发送|重新傳送|再送信
+Resending creates a new branch and keeps the original conversation.|重发将创建新分支，保留原消息和后续回复。|重傳將建立新分支，保留原訊息及後續回覆。|再送信すると新しい分岐が作成され、元の会話は残ります。
+Node preview|节点预览|節點預覽|ノードのプレビュー
+Result unknown|结果未知|結果未知|結果不明
+call|工具调用|工具呼叫|ツール呼び出し
+All nodes|全部节点|所有節點|全ノード
+Forks|分叉点|分岔點|分岐点
+Select a node|选择节点|選取節點|ノードを選択
+Preview|预览|預覽|プレビュー
+Branch from here|从此处分叉|從此處分岔|ここから分岐
+Back to chat|返回聊天|返回聊天|チャットに戻る
+nodes|个节点|個節點|ノード
+paths|条路径|條路徑|経路
+Show process|展开过程|展開過程|過程を展開
+Hide process|收起过程|收起過程|過程を折りたたむ
+No matching nodes|没有匹配的节点|沒有符合的節點|該当ノードなし
+Use a single line of up to 80 characters|名称限一行，最多 80 个字符|名稱限一行，最多 80 個字元|名前は 1 行 80 文字以内です
+Branch changed; review the new path before sending|分支已改变，请确认路径后再发送|分支已變更，請確認路徑後再傳送|分岐が変わりました。経路を確認してから送信してください
+Head changed; refresh the tree|Head 已改变，请刷新对话树|Head 已變更，請重新整理對話樹|Head が変わりました。ツリーを更新してください
+resume or drop the paused queue first|请先恢复或清空暂停的队列|請先恢復或清空暫停的佇列|先に保留中のキューを再開または削除してください
+stop worker and resolve queue first|请先停止任务并处理队列|請先停止工作並處理佇列|先にタスクの停止、キューの処理を行ってください
+Question|提问|提問|質問
+Question expired|问题已失效|問題已失效|質問は無効になりました
+Your answer|填写回答|填寫回答|回答を入力
+Waiting for your answer|等待你的回答|等候你的回答|回答待ち
+Answered|已回答|已回答|回答済み
+Choose one or more|可多选|可複選|複数選択可
+Other|自定义回答|自訂回答|その他
+Cancel turn|停止本轮|停止本輪|ターンを停止
+Next question|下一题|下一題|次の質問
+Submit|提交|提交|送信
+Awaiting input|等待回答|等候回答|回答待ち
+Connecting to remote host…|正在连接远程主机…|正在連線至遠端主機…|リモートホストに接続中…
+Checking remote environment…|正在检查远程环境…|正在檢查遠端環境…|リモート環境を確認中…
+Getting Nous…|正在获取 Nous…|正在取得 Nous…|Nous を取得中…
+Deploying remote Host…|正在部署远程 Host…|正在部署遠端 Host…|リモート Host を配置中…
+Starting remote Host…|正在启动远程 Host…|正在啟動遠端 Host…|リモート Host を起動中…
+Establishing connection…|正在建立连接…|正在建立連線…|接続を確立中…
+Offline|离线|離線|オフライン
+Retry|重试|重試|再試行
+Nous will connect and set up the Host automatically.|保存后将自动连接并部署 Host。|儲存後將自動連線並部署 Host。|保存後、自動的に接続して Host を設定します。
+Cannot connect over SSH; check the address, host key and key login|无法连接 SSH，请检查地址、主机密钥和密钥登录|無法連線 SSH，請檢查位址、主機金鑰和金鑰登入|SSH 接続失敗。アドレス、ホスト鍵、鍵認証を確認してください
+Cannot deploy remote Host; check disk space and permissions|无法部署远程 Host，请检查磁盘空间和权限|無法部署遠端 Host，請檢查磁碟空間和權限|リモート Host を配置できません。空き容量と権限を確認してください
+Cannot start remote Host; check configuration and daemon.log|远程 Host 启动失败，请检查配置和 daemon.log|遠端 Host 啟動失敗，請檢查設定和 daemon.log|リモート Host の起動失敗。設定と daemon.log を確認してください
+Remote Host handshake failed; check the running Host and protocol version|远程 Host 握手失败，请检查运行中的 Host 和协议版本|遠端 Host 交握失敗，請檢查執行中的 Host 和協定版本|リモート Host と通信できません。稼働中の Host とプロトコルを確認してください
+Cannot download Nous|无法下载 Nous|無法下載 Nous|Nous をダウンロードできません
+check local GitHub access|请检查本机能否访问 GitHub|請檢查本機能否存取 GitHub|ローカルの GitHub 接続を確認してください
+Unsupported SSH platform (expected Linux x86_64/ARM64 or Windows x64); set hosts.binary for a manual installation|自动部署支持 Linux x86_64/ARM64 和 Windows x64，其他平台请设置 hosts.binary|自動部署支援 Linux x86_64/ARM64 和 Windows x64，其他平台請設定 hosts.binary|自動配置は Linux x86_64/ARM64 と Windows x64 に対応。他の環境では hosts.binary を指定してください
+Cannot start SSH bootstrap; check /bin/sh on Linux or Windows PowerShell on Windows|无法启动 SSH 部署脚本，请检查 Linux 的 /bin/sh 或 Windows 的 PowerShell|無法啟動 SSH 部署指令碼，請檢查 Linux 的 /bin/sh 或 Windows 的 PowerShell|SSH 配置を開始できません。Linux の /bin/sh または Windows PowerShell を確認してください
+Windows Nous directories must be private and not junctions|Windows Nous 目录必须是私有目录，且不能是目录联接|Windows Nous 目錄必須是私有目錄，且不能是目錄接合|Windows の Nous ディレクトリは非公開でジャンクションでない必要があります
+Remote Host checksum mismatch; retry the transfer|远程 Host 校验失败，请重试传输|遠端 Host 校驗失敗，請重試傳輸|リモート Host の検証失敗。転送を再試行してください
+Host version or protocol mismatch; check execution permissions and build|版本或协议不匹配，请检查执行权限和构建产物|版本或協定不符，請檢查執行權限和組建產物|バージョンまたはプロトコルの不一致。実行権限とビルドを確認してください
+Remote NOUS_HOME must be private and owned by the SSH user (0700)|远程 NOUS_HOME 必须归 SSH 用户所有且权限为 0700|遠端 NOUS_HOME 必須由 SSH 使用者擁有且權限為 0700|リモート NOUS_HOME を SSH ユーザーの所有にして権限を 0700 に設定してください
+SSH connection closed|SSH 连接已关闭|SSH 連線已關閉|SSH 接続が閉じられました
+Host transfer interrupted; check SSH and retry|传输中断，请检查 SSH 后重试|傳輸中斷，請檢查 SSH 後重試|転送が中断されました。SSH を確認して再試行してください
+System prompt|系统提示词|系統提示詞|システムプロンプト
+Tool definitions|工具定义|工具定義|ツール定義
+Conversation messages|对话消息|對話訊息|会話メッセージ
+Unclassified|其他|其他|その他
+Session time|会话总耗时|工作階段總耗時|セッション時間
+Model time|模型耗时|模型耗時|モデル時間
+Tool time|工具调用耗时|工具呼叫耗時|ツール時間
+Mean TTFT|平均首 Token 延迟|平均首 Token 延遲|平均 TTFT
+Mean TPS|平均输出速度|平均輸出速度|平均出力速度
+Total tokens|Token 总用量|Token 總用量|合計トークン
+Cache hit rate|缓存命中率|快取命中率|キャッシュヒット率
+Uncached input|未缓存输入|未快取輸入|未キャッシュ入力
+Cache reads|缓存读取|快取讀取|キャッシュ読み取り
+Partial statistics|仅部分统计可用|僅部分統計可用|一部の統計のみ
+Appearance mode|外观模式|外觀模式|外観モード
+Follow system|跟随系统|跟隨系統|システムに合わせる
+Light|浅色|淺色|ライト
+Dark|深色|深色|ダーク
+Theme files|主题文件|主題檔案|テーマファイル
+Theme unavailable|主题不可用|主題無法使用|テーマが利用できません
+Built-in|内置|內建|組み込み
+Local theme|本地|本機|ローカル
+Import theme|导入主题|匯入主題|テーマを読み込む
+Open theme folder|打开主题文件夹|開啟主題資料夾|テーマフォルダーを開く
+Reset appearance|恢复默认外观|還原預設外觀|外観をリセット
+Accent color|强调色|強調色|アクセントカラー
+Personal|个人颜色|個人顏色|個人設定
+Theme original|主题原色|主題原色|テーマの色
+Enter #RRGGBB|请输入 #RRGGBB|請輸入 #RRGGBB|#RRGGBB を入力してください
+Using theme original|使用主题原色|使用主題原色|テーマの色を使用中
+Using personal accent|使用个人强调色|使用個人強調色|個人設定の色を使用中
+Save & use now|保存并立即使用|儲存並立即使用|保存して今すぐ使用
+Contrast|对比度|對比度|コントラスト
+Theme file error|主题文件错误|主題檔案錯誤|テーマファイルエラー
+Installed|已安装|已安裝|インストール済み
+Choose a theme to preview it and edit its accent. Copy to edit the JSON.|点击主题可预览和修改强调色。点击复制图标可创建可编辑的 JSON 文件。|點選主題可預覽和修改強調色。點選複製圖示可建立可編輯的 JSON 檔案。|テーマを選んでプレビューし、アクセントカラーを変更できます。コピーすると JSON を編集できます。
+Copy to theme folder|复制到主题文件夹|複製到主題資料夾|テーマフォルダーにコピー
+Agent center|Agent 中心|Agent 中心|エージェントセンター
+Choose the agent for the next turn|为下一轮选择执行器|為下一輪選擇執行器|次のターンのエージェントを選択
+Detect models|检测模型|偵測模型|モデルを検出
+Session connections|会话连接|工作階段連線|セッション接続
+Legacy links only authorize queued deliveries|旧连接仅用于验证历史排队消息|舊連線僅用於驗證歷史排隊訊息|以前の接続は配信待ちメッセージの確認にのみ使用されます
+Last turn|上一轮|上一輪|前回のターン
+Cache read|缓存读取|快取讀取|キャッシュ読み取り
+Connect|连接|連線|接続
+Disconnect|解除连接|解除連線|切断
+Built in|内置|內建|組み込み
+Native config · not checked|使用原生配置 · 未检测|使用原生設定 · 未偵測|ネイティブ設定 · 未確認
+Select an installed agent to copy its path|点按已安装的执行器复制路径|點選已安裝的執行器複製路徑|インストール済みのエージェントを選んでパスをコピー
+peer|协作消息|協作訊息|エージェントのメッセージ
+Install / update guide|安装与更新指南|安裝與更新指南|インストール・更新方法
+Channels & accounts|渠道与账号|管道與帳戶|チャンネルとアカウント
+New session default|新会话默认模型|新對話預設模型|新規セッションの既定モデル
+Set as default|设为新会话默认|設為新對話預設|新規セッションの既定にする
+Restore auto|恢复自动|還原自動|自動に戻す
+Off|关闭|關閉|オフ
+Minimal|最低|最低|最小
+Low|低|低|低
+Medium|中|中|中
+High|高|高|高
+XHigh|极高|極高|最高
+Max|最大|最大|最大
+Version & updates|版本与更新|版本與更新|バージョンと更新
+Current version|当前版本|目前版本|現在のバージョン
+Check for updates|检查更新|檢查更新|更新を確認
+Automatically check for updates|自动检查更新|自動檢查更新|更新を自動的に確認
+On startup and every 24 hours|启动时及每隔 24 小时自动检查更新|啟動時及每隔 24 小時自動檢查更新|起動時と 24 時間ごとに確認します
+Update now|立即更新|立即更新|今すぐ更新
+Release notes|查看更新日志 ↗|查看更新日誌 ↗|リリースノート ↗
+Last checked|上次检查|上次檢查|前回の確認
+Checking…|正在检查…|正在檢查…|確認中…
+Update ready|更新已准备就绪|更新已準備就緒|更新の準備ができました
+New version|发现新版本|發現新版本|新しいバージョン
+Preparing update…|正在准备更新…|正在準備更新…|更新を準備中…
+Restart and update|重启并更新|重新啟動並更新|再起動して更新
+Up to date|已是最新版本|已是最新版本|最新バージョンです
+Update failed|更新失败|更新失敗|更新に失敗しました
+Running local tasks|正在运行的本地任务数|正在執行的本機工作數|実行中のローカルタスク数
+Stopping tasks may lose unfinished work.|停止任务可能导致未完成的工作丢失。确定停止并更新吗？|停止工作可能導致未完成的工作遺失。確定停止並更新嗎？|停止すると未完了の作業が失われる可能性があります。停止して更新しますか？
+Stop tasks and update|停止任务并更新|停止工作並更新|タスクを停止して更新
+Download manually|手动下载 ↗|手動下載 ↗|手動でダウンロード ↗
+Downloading|正在下载|正在下載|ダウンロード中
+Session title model|会话标题模型|工作階段標題模型|セッションタイトル用モデル
+Title reasoning effort|标题推理强度|標題推理強度|タイトルの推論レベル
+Same as session|跟随会话模型|跟隨工作階段模型|セッションと同じ
+Off or lowest|关闭或最低|關閉或最低|オフまたは最低
+Model unavailable|模型不可用|模型無法使用|モデルを利用できません
+Sends the first message text to the title model in a separate request.|通过单独的请求将首条消息的文本发送给标题模型。|透過單獨的請求將首則訊息的文字傳送給標題模型。|最初のメッセージのテキストを別のリクエストでタイトル用モデルに送信します。
+Agent management|Agent 管理|Agent 管理|エージェント管理
+Absolute executable path on host|主机上可执行文件的绝对路径|主機上執行檔的絕對路徑|ホスト上の実行ファイルの絶対パス
+Enter an absolute executable path|请输入可执行文件的绝对路径|請輸入執行檔的絕對路徑|実行ファイルの絶対パスを入力してください
+Request not sent|请求未发送|要求未送出|リクエストを送信できませんでした
+Detect again|重新检测|重新偵測|再検出
+No agent information available|暂无 Agent 信息|暫無 Agent 資訊|エージェント情報がありません
+All agents|全部 Agent|所有 Agent|すべてのエージェント
+Diagnostics|诊断|診斷|診断
+Agent source|Agent 来源|Agent 來源|エージェントの入手元
+Auto-detect|自动检测|自動偵測|自動検出
+Use path|使用此路径|使用此路徑|このパスを使用
+Managed by Nous|由 Nous 管理|由 Nous 管理|Nous が管理するバージョン
+Not installed|未安装|未安裝|未インストール
+Latest version|最新版本|最新版本|最新バージョン
+Uninstall the Nous-managed copy only?|确认仅卸载由 Nous 管理的副本？|確定只解除安裝由 Nous 管理的副本？|Nous が管理するコピーのみをアンインストールしますか？
+Uninstall|卸载|解除安裝|アンインストール
+Install|安装|安裝|インストール
+Automatic updates|自动更新|自動更新|自動更新
+Roll back|回滚|回復舊版|ロールバック
+Not found|未找到|找不到|見つかりません
+Probe timed out|检测超时|偵測逾時|検出がタイムアウトしました
+Probe failed · check CLI and native settings|检测失败 · 请检查 CLI 和原生配置|偵測失敗 · 請檢查 CLI 和原生設定|検出失敗 · CLI とネイティブ設定を確認してください
+Manage agents|管理 Agent|管理 Agent|エージェントを管理
+No agents found|未发现 Agent|找不到 Agent|エージェントが見つかりません
+Working…|正在处理…|正在處理…|処理中…
+Checking for updates…|正在检查更新…|正在檢查更新…|更新を確認中…
+Waiting for idle…|等待 Agent 空闲…|等候 Agent 閒置…|待機状態を待っています…
+Verifying…|正在验证…|正在驗證…|検証中…
+Downloading…|正在下载…|正在下載…|ダウンロード中…
+System installation|系统安装|系統安裝|システムのインストール
+Nous managed|Nous 管理|Nous 管理|Nous 管理
+ChatGPT App|ChatGPT App 内置|ChatGPT App 內建|ChatGPT App 内蔵
+Custom path|自定义路径|自訂路徑|カスタムパス
+Transfer via SSH…|通过 SSH 传输…|透過 SSH 傳輸…|SSH で転送中…
+Configure|配置|設定|設定
+Manage|管理|管理|管理
+Sign-in required|需要登录|需要登入|ログインが必要です
+Native default|原生默认模型|原生預設模型|標準モデル
+Install and use the latest stable release on this host? Existing installations are not changed.|在此主机上安装并使用最新稳定版？不会修改已有的外部安装。|在此主機上安裝並使用最新穩定版？不會修改已有的外部安裝。|このホストに最新の安定版をインストールして使用しますか？既存の外部インストールは変更されません。
+Preferred source unavailable|首选来源不可用，请重新检测或选择其他来源|首選來源無法使用，請重新偵測或選擇其他來源|選択したインストールが見つかりません。再検出するか別のものを選択してください
+Remote path copied|已复制远程路径|已複製遠端路徑|リモートパスをコピーしました
+Cannot open path|无法打开路径|無法開啟路徑|パスを開けません
+Discussion mode|讨论模式|討論模式|ディスカッションモード
+Next step|下一步|下一步|次のステップ
+After completion|完成后|完成後|完了後
+Enter sends at next step while running|运行中按 Enter 在下一步发送|執行中按 Enter 在下一步傳送|実行中は Enter で次のステップに送信
+Recall latest queued message|取回最近的待发送消息|取回最新待傳送訊息|最新の待機中のメッセージを取り戻す
+Recall|取回|取回|取り戻す
+Switch delivery|切换发送时机|切換傳送時機|送信タイミングを切り替え
+Recall in progress|正在取回消息|正在取回訊息|メッセージを取り戻しています
+Delivering|投递中|傳送中|送信中
+peer_steer|协作消息 · 下一步|協作訊息 · 下一步|エージェント · 次のステップ
+Steering unavailable|当前仅支持完成后发送|目前僅支援完成後傳送|現在は完了後のみ送信可能
+What would you like to build?|今天想构建什么？|今天想建構什麼？|今日は何を作りますか？
+Explore codebase|理解代码库|瞭解程式碼庫|コードを理解
+Debug an issue|排查问题|排查問題|問題を調査
+Review changes|审查更改|審查變更|変更をレビュー
+Explain the structure and main modules of this codebase.|请概述这个代码库的结构和主要模块。|請概述這個程式碼庫的結構和主要模組。|このコードベースの構成と主要なモジュールを説明してください。
+Help me debug this issue:|帮我排查以下问题：|幫我排查以下問題：|次の問題の原因を調べてください：
+Review my uncommitted changes and point out potential risks.|请审查当前未提交的更改，指出潜在风险。|請審查目前未提交的變更，指出潛在風險。|未コミットの変更をレビューして、潜在的なリスクを指摘してください。
+Toggle right sidebar|切换右侧边栏|切換右側邊欄|右サイドバーを切り替え
+Explorer|资源管理器|檔案總管|エクスプローラー
+Source Control|源代码管理|原始檔控制|ソース管理
+Refresh|刷新|重新整理|更新
+Copy path|复制路径|複製路徑|パスをコピー
+Reveal in file manager|在文件管理器中定位|在檔案總管中顯示|ファイルマネージャーで表示
+Stage|暂存|暫存|ステージする
+Unstage|取消暂存|取消暫存|ステージ解除
+Commit|提交|提交|コミット
+Commit message|提交信息|提交訊息|コミットメッセージ
+Changes|更改|變更|変更
+Staged changes|已暂存的更改|已暫存的變更|ステージ済みの変更
+Commit history|提交历史|提交歷史|コミット履歴
+Stage changes and enter a commit message first|请先暂存更改并填写提交信息|請先暫存變更並填寫提交訊息|変更をステージしてコミットメッセージを入力してください
+Drop to attach images|松开以添加图片附件|放開以加入圖片附件|ドロップして画像を添付
+Adding images…|正在添加图片…|正在加入圖片…|画像を追加中…
+Subscription quota|订阅额度|訂閱額度|プラン残量
+Authorize quota access|授权查看额度|授權查看額度|残量の確認を許可
+Authorize separately on this host. Choose the same ChatGPT account and workspace you use for chat.|额度需在当前主机单独授权。请选择与聊天相同的 ChatGPT 账号和工作区。|額度需在目前主機單獨授權。請選擇與聊天相同的 ChatGPT 帳號和工作區。|このホストで別途認証が必要です。チャットと同じ ChatGPT アカウントとワークスペースを選択してください。
+Quota authorization failed. Check port 1455 and retry.|额度授权失败，请检查端口 1455 后重试。|額度授權失敗，請檢查連接埠 1455 後重試。|認証に失敗しました。ポート 1455 を確認して再試行してください。
+Quota unavailable. Try again later.|暂时无法获取额度，请稍后重试。|暫時無法取得額度，請稍後重試。|残量を取得できません。後で再試行してください。
+Too many requests. Try again later.|请求过于频繁，请稍后重试。|請求過於頻繁，請稍後重試。|リクエストが多すぎます。後で再試行してください。
+Disconnect quota|断开额度授权|中斷額度授權|残量の認証を解除
+May be outdated|读数可能已过期|讀數可能已過期|古い情報の可能性があります
+Remaining|剩余|剩餘|残り
+Resets|重置时间|重設時間|リセット
+Weekly|每周|每週|週間
+5 hours|5 小时|5 小時|5 時間
+Open authorization page|打开授权页|開啟授權頁|認証ページを開く
+Remove quota access on this host? Chat sign-in won’t change.|断开当前主机的额度授权？不会影响聊天登录。|中斷目前主機的額度授權？不會影響聊天登入。|このホストの残量の認証を解除しますか？チャットのログインには影響しません。
+Home|首页|首頁|ホーム
+Personal chats|个人对话|個人對話|個人チャット
+Back to personal chat|返回个人对话|返回個人對話|個人チャットに戻る
+Last page|上次的页面|上次的頁面|前回のページ
+Ask anything or plan a task…|问个问题，或一起规划任务…|問個問題，或一起規劃工作…|質問したり、タスクを計画したりしましょう…
+How can I help today?|今天想聊点什么？|今天想聊些什麼？|今日は何をお手伝いしましょうか？
+Make a plan|制定计划|擬定計畫|計画を立てる
+Help me break this goal into steps:|请帮我把这个目标拆成具体步骤：|請幫我把這個目標拆成具體步驟：|この目標を具体的な手順に分けてください：
+Draft a message|起草消息|草擬訊息|メッセージの下書き
+Help me write a message about:|请帮我写一条消息，内容是：|請幫我寫一則訊息，內容是：|次の内容でメッセージを書いてください：
+Check progress|查看进展|查看進度|進捗を確認
+Summarize progress across my projects and flag anything waiting for me.|请汇总各个项目的进展，标出需要我处理的事项。|請彙整各個專案的進度，標出需要我處理的事項。|各プロジェクトの進捗をまとめ、私の対応が必要なものを挙げてください。
+The local Personal Agent can automatically coordinate work on this Host.|本机的个人 Agent 将自动获得在此 Host 上协调工作的权限。|本機的個人 Agent 將自動取得在此 Host 上協調工作的權限。|このホストの作業は、ローカルの個人エージェントが自動的に調整できるようになります。
+Delivery version|交付版本|交付版本|納品バージョン
+Uncommitted changes|有未提交的更改|有未提交的變更|未コミットの変更あり
+Queued|排队中|排隊中|キュー待ち
+Memory changes|记忆变更|記憶變更|メモリの変更
+Undo|撤销|復原|元に戻す
+Task report|任务回报|任務回報|タスク報告
+Mixed outcomes|多种状态|多種狀態|複数の状態
+Wake notification|唤醒通知|喚醒通知|起動通知
+Personal Agent|个人 Agent|個人 Agent|パーソナルエージェント
+Open personal workspace|打开个人工作区|開啟個人工作區|個人ワークスペースを開く
+Memory change reverted|已撤销记忆变更|已復原記憶變更|メモリの変更を元に戻しました
+Remote Host updates|远程主机更新|遠端主機更新|リモートホストの更新
+Manual|手动|手動|手動
+Ask first|更新前询问|更新前詢問|更新前に確認
+Protocol|协议|通訊協定|プロトコル
+Updating remote Host…|正在更新远程主机…|正在更新遠端主機…|リモートホストを更新中…
+Remote Host check failed|远程主机检查失败|遠端主機檢查失敗|リモートホストの確認に失敗しました
+Incompatible Host protocol|主机协议不兼容|主機通訊協定不相容|ホストのプロトコルに互換性がありません
+Waiting for remote tasks|等待远程任务结束|等待遠端工作結束|リモートタスクの終了待ち
+Cannot verify that the Host is idle|无法确认主机是否空闲|無法確認主機是否閒置|ホストの待機状態を確認できません
+Host update needs approval|主机更新待确认|主機更新待確認|ホストの更新には承認が必要です
+Host update available|有可用的主机更新|有可用的主機更新|ホストの更新があります
+Externally managed Host|主机版本由外部管理|主機版本由外部管理|ホストは外部で管理されています
+Remote Host updated|主机已更新|主機已更新|ホストを更新しました
+View tasks|查看任务|檢視工作|タスクを表示
+Hide tasks|收起任务|收合工作|タスクを隠す
+Updating restarts the remote Host and may disconnect other clients. Check remote tasks before continuing.|更新将重启远程主机服务，其他客户端可能断开连接。请先检查远程任务。|更新會重新啟動遠端主機服務，其他用戶端可能中斷連線。請先檢查遠端工作。|更新するとリモートホストのサービスが再起動し、他のクライアントの接続が切れることがあります。先にリモートタスクを確認してください。
+Confirm update|确认更新|確認更新|更新を確定
+No live task details available. Check the remote Host.|暂无实时任务详情，请在远程主机上查看。|暫無即時工作詳細資料，請在遠端主機上查看。|現在のタスクの詳細を取得できません。リモートホストで確認してください。
+Cannot verify remote protocol or work state|无法验证远程协议或任务状态|無法驗證遠端通訊協定或工作狀態|リモートのプロトコルまたはタスク状態を確認できません
+Keeping current Host; no downgrade|保留当前主机版本，不降级|保留目前的主機版本，不降級|現在のホストを維持し、ダウングレードしません
+Host changed during update check; retry later|检查期间主机状态发生变化，请稍后重试|檢查期間主機狀態已變更，請稍後重試|確認中にホストの状態が変わりました。後で再試行してください
+Update failed; previous Host restored|更新失败，已恢复原主机版本|更新失敗，已還原原主機版本|更新に失敗し、以前のホストに戻しました
+Host has pending work|主机还有未完成的任务|主機還有未完成的工作|ホストに未完了のタスクがあります
+Another Host update is in progress|另一项主机更新正在进行|另一項主機更新正在進行|別のホスト更新が進行中です
+Invalid remote management response|远程管理响应无效|遠端管理回應無效|リモート管理の応答が無効です
+Unexpected remote manager version|远程管理程序版本不符|遠端管理程式版本不符|リモート管理プログラムのバージョンが一致しません
+Host unavailable; cannot verify work state|主机不可用，无法确认任务状态|主機無法使用，無法確認工作狀態|ホストを利用できず、タスク状態を確認できません
+Host management timed out|主机管理超时|主機管理逾時|ホスト管理がタイムアウトしました
+Shutdown unconfirmed; reconnect to check status|无法确认服务已停止，请重新连接检查状态|無法確認服務已停止，請重新連線檢查狀態|停止を確認できません。再接続して状態を確認してください
+New Host already admitted; rollback unsafe|新主机服务已接管，无法安全回滚|新主機服務已接管，無法安全回復|新しいホストが稼働済みのため安全に戻せません
+Remote Host handshake timed out|远程主机握手超时|遠端主機交握逾時|リモートホストの接続確認がタイムアウトしました
+Unknown remote Host version|未知的远程主机版本|未知的遠端主機版本|リモートホストのバージョンが不明です
+SSH setup timed out|建立 SSH 连接超时|建立 SSH 連線逾時|SSH 接続がタイムアウトしました
+Host transfer timed out|传输主机程序超时|傳輸主機程式逾時|ホストの転送がタイムアウトしました
+Update automatically when the Host is idle.|主机空闲时自动更新。|主機閒置時自動更新。|ホストが待機状態のときに自動で更新します。
+Notify me in the sidebar and wait for approval.|在侧栏提示，确认后再更新。|在側欄提示，確認後再更新。|サイドバーで通知し、承認を待ちます。
+Only show available updates here.|仅在这里显示可用更新。|僅在這裡顯示可用更新。|利用できる更新をここにだけ表示します。
+
+# Nous · personal conversations
+Nous|Nous|Nous|Nous
+Main conversation|主对话|主要對話|メインチャット
+Could not load personal-identity.json|无法读取 personal-identity.json|無法讀取 personal-identity.json|personal-identity.json を読み込めません
+Draft saved on another branch|草稿保存在另一条分支上|草稿已儲存於其他分支|別のブランチに下書きが保存されました
+Draft changed in another window|另一窗口修改了草稿，请重新加载|另一個視窗修改了草稿，請重新載入|別のウィンドウで下書きが変更されました
+Quote|引用|引用|引用
+Unread messages|以下是未读消息|以下是未讀訊息|ここから未読
+Working|正在处理|正在處理|作業中
+Typing…|正在输入…|正在輸入…|入力中…
+Activity|活动|活動|活動
+Chats|对话|對話|チャット
+Memory|记忆|記憶|メモリ
+Name and avatar|名字与形象|名字與形象|名前とアバター
+Search chats|搜索对话|搜尋對話|チャットを検索
+Earlier|更早|更早|それ以前
+No matching chats|没有匹配的对话|沒有符合的對話|該当するチャットはありません
+No messages yet|暂无消息|暫無訊息|まだメッセージはありません
+No project activity yet|还没有项目活动|尚無專案活動|プロジェクトの活動はまだありません
+Today|今天|今天|今日
+View execution|查看执行过程|檢視執行過程|実行内容を表示
+Yesterday|昨天|昨天|昨日
+Delete memory|删除记忆|刪除記憶|メモリを削除
+Delete memory?|删除这条记忆？|刪除這條記憶？|このメモリを削除しますか？
+Deleting memory does not erase messages, summaries or backups.|删除记忆不会清除消息、摘要或备份。|刪除記憶不會清除訊息、摘要或備份。|メモリを削除しても会話・要約・バックアップは消えません。
+Edit memory|编辑记忆|編輯記憶|メモリを編集
+Loading…|正在加载…|正在載入…|読み込み中…
+Memory index|记忆索引|記憶索引|メモリ索引
+New memory|新增记忆|新增記憶|メモリを追加
+No saved memories yet|还没有保存的记忆|尚無儲存的記憶|メモリはまだありません
+Reload from disk|重新读取文件|重新讀取檔案|ファイルを再読込
+Shared across chats. These files are not chat history.|这些记忆由所有对话共享，与聊天记录分开保存。|記憶在對話間共用，與聊天記錄分開儲存。|チャット間で共有されるメモリです。会話履歴とは別に保存されます。
+Some files could not be shown.|部分文件无法显示。|部分檔案無法顯示。|一部のファイルを表示できません。
+Working notes|工作笔记|工作筆記|作業メモ
+Concise|简洁|簡潔|簡潔
+Detailed|详细|詳細|詳しく
+Follow conversation|跟随对话状态|跟隨對話狀態|会話に連動
+Identity|身份|身分|プロフィール
+Model|模型|模型|モデル
+Model and replies|模型与回复|模型與回覆|モデルと応答
+Natural|自然|自然|自然
+Preview avatar states|预览形象状态|預覽形象狀態|表情をプレビュー
+Reduce motion|减少动态效果|減少動態效果|動きを減らす
+Reply preference|回复偏好|回覆偏好|返信のスタイル
+Open Nous folder|打开 Nous 文件夹|開啟 Nous 資料夾|Nous フォルダーを開く
+Hi, I'm {name}.|嗨，我是 {name}。|嗨，我是 {name}。|こんにちは、{name} です。
+Message {name}…|发消息给 {name}…|傳訊息給 {name}…|{name} にメッセージ…
+Nous can automatically coordinate work on this Host.|Nous 可以自动协调此 Host 上的工作。|Nous 可以自動協調此 Host 上的工作。|Nous はこのホストで作業を自動的に調整できます。
+Personal memory is busy; retry after the current turn|记忆正在使用中，请等本轮结束后重试|記憶使用中，請在本輪結束後重試|メモリは使用中です。現在のターンの終了後に再試行してください
+invalid personal Markdown path|请填写有效的记忆 Markdown 文件路径|請填寫有效的記憶 Markdown 檔案路徑|有効なメモリ Markdown ファイルのパスを指定してください
+no changes|没有改动|沒有變更|変更はありません
+Checking project results…|正在核对项目结果…|正在核對專案結果…|プロジェクトの結果を確認中…
+file changed; reload before editing|文件已变化，请重新读取后再编辑|檔案已變更，請重新讀取後編輯|ファイルが更新されました。再読み込みしてください
+oversized memory file|记忆文件过大|記憶檔案過大|メモリファイルが大きすぎます
+file already exists|文件已存在|檔案已存在|ファイルはすでに存在します
+the memory index can only be edited|记忆索引只支持编辑|記憶索引僅能編輯|メモリ索引は編集のみ可能です
+Could not load personal-replies.json|无法读取 personal-replies.json|無法讀取 personal-replies.json|personal-replies.json を読み込めません
+Browse directories|浏览目录|瀏覽目錄|ディレクトリを参照
+Search directories|查找目录|搜尋目錄|ディレクトリを検索
+Add workspace|添加工作区|新增工作區|ワークスペースを追加
+Check workspaces|查看工作区|檢視工作區|ワークスペースを確認
+Read session|查看会话|檢視工作階段|セッションを確認
+Delegate work|委派任务|委派工作|作業を依頼
+Coordinate work|协调任务|協調工作|作業を調整
+Active tasks|活动中|進行中|実行中
+Current|当前|目前|現在
+Activity history|历史|歷史|履歴
+No current activity|暂无当前活动|目前沒有活動|現在のアクティビティはありません
+View activity history|查看历史|查看歷史|履歴を表示
+Acknowledge|已知悉|已知悉|確認済みにする
+Execution ended|执行结束|執行結束|実行終了
+Follow-up blocked|跟进受限|跟進受限|フォローアップ制限
+Automatic follow-up depth reached|自动跟进已达深度上限，未派发，请手动跟进|自動跟進已達深度上限，未派發，請手動跟進|自動フォローアップの上限に達したため送信されていません。手動で対応してください
+Waiting for reply|等待回复|等待回覆|返信待ち
+Delivery details|交付明细|交付明細|依頼の詳細
+%b %-d %H:%M|%-m月%-d日 %H:%M|%-m月%-d日 %H:%M|%-m月%-d日 %H:%M
+%b %-d, %Y %H:%M|%Y年%-m月%-d日 %H:%M|%Y年%-m月%-d日 %H:%M|%Y年%-m月%-d日 %H:%M
+Delegation policy|委派策略|委派策略|委任ポリシー
+Fixed|固定|固定|固定
+Auto|自动|自動|自動
+Inherit|继承|繼承|継承
+Lightweight|轻量|輕量|軽量
+Regular|常规|一般|標準
+Complex|复杂|複雜|複雑
+Copy, config and small edits|文案、配置、简单修改|文案、設定、簡單修改|文案・設定・小さな変更
+Features, fixes and tests|功能、修复、测试|功能、修復、測試|機能・修正・テスト
+Architecture and deep debugging|架构、跨模块、疑难问题|架構、跨模組、疑難問題|設計・複数モジュール・難題
+New delegations inherit the executor’s model and reasoning.|新委派沿用执行器原有的模型和推理强度。|新委派沿用執行器原有的模型和推理強度。|新規委任では実行エージェントのモデルと推論レベルを継承します。
+Search models|搜索模型|搜尋模型|モデルを検索
+Choose route|选择执行器与模型|選擇執行器與模型|エージェントとモデルを選択
+Check Host and all routes before saving|请检查主机并为每档选择可用的模型|請檢查主機並為每級選擇可用的模型|ホストと各モデルの設定を確認してください
+Policy unreadable or Host changed. Save to replace.|策略无法读取或主机已更改。保存将替换原策略。|策略無法讀取或主機已變更。儲存將取代原策略。|読み込み失敗またはホスト変更。保存すると上書きします。
+Could not save policy|无法保存策略|無法儲存策略|ポリシーを保存できません
+Connect and update both Hosts to configure routing|请先连接并更新本地和目标主机|請先連線並更新本機及目標主機|ローカルと対象ホストを接続し更新してください
+Reported model|回报模型|回報模型|報告モデル
+Reasoning parameter|推理参数|推理參數|推論パラメータ
+Source chat|来源对话|來源對話|依頼元の会話
+Unread conversations|未读对话|未讀對話|未読の会話
+Engineering|工程空间|工程空間|開発スペース
+All projects|全部项目|全部專案|すべてのプロジェクト
+Recent sessions|最近工程会话|最近工程對話|最近の開発セッション
+No projects yet|暂无项目|尚無專案|プロジェクトはまだありません
+Global settings|全局设置|全域設定|全体設定
+Pending review|待审批|待審批|確認待ち
+Back|返回|返回|戻る
+Search results|搜索结果|搜尋結果|検索結果
+Next settings category|下一个设置分类|下一個設定分類|次の設定カテゴリ
+Add models|添加模型|新增模型|モデルを追加
+Add provider|添加供应商|新增供應商|プロバイダーを追加
+Added · create another profile|已添加 · 再建配置|已新增 · 再建設定|追加済み・別の設定を作成
+Agent default|Agent 默认|Agent 預設|エージェントの既定
+All providers|全部供应商|所有供應商|すべてのプロバイダー
+Catalog reachable · no model call made|目录可访问，未调用模型|目錄可存取，未呼叫模型|一覧に接続できました。モデルは未実行です
+Catalog updated · no model call made|目录已更新，未调用模型|目錄已更新，未呼叫模型|一覧を更新しました。モデルは未実行です
+Chat Completions · /models is optional for manual IDs|使用 Chat Completions。手动添加模型 ID 无需 /models。|使用 Chat Completions。手動新增模型 ID 無需 /models。|Chat Completions を使用。ID の手動入力に /models は不要です。
+Choose another delegation model first|请先切换委派策略中的模型|請先切換委派策略中的模型|先に委任ポリシーのモデルを変更してください
+Connection tests and catalogs use /models only. Test a saved model to verify calls.|连接测试和获取目录仅访问 /models。请在「渠道与模型」中测试实际调用。|連線測試與取得目錄僅存取 /models。請在「管道與模型」中測試實際呼叫。|接続テストと一覧取得は /models のみを使います。実際の呼び出しは「チャンネルとモデル」でテストしてください。
+Copies saved settings and shares provider credentials.|复制已保存的参数，与原配置共用供应商凭据。|複製已儲存的參數，與原設定共用供應商憑證。|保存済みの設定をコピーし、プロバイダーの認証情報を共有します。
+Copy as new profile|复制为新配置|複製為新設定|新しい設定としてコピー
+Enter a profile name|请输入配置名称|請輸入設定名稱|設定名を入力してください
+Fetch catalog|获取目录|取得目錄|一覧を取得
+Invalid output token limit|输出 Token 上限无效|輸出 Token 上限無效|出力トークン上限が無効です
+Legacy provider · refresh updates its built-in models|旧版接入 · 刷新目录会同步更新原有模型|舊版連線 · 重新整理目錄會同步更新原有模型|従来の接続・一覧の取得で既存モデルも更新されます
+Makes a real request with saved settings. Charges may apply. No chat history is sent.|将使用已保存的配置发起一次真实请求，可能产生费用。不会发送对话历史。|將以已儲存的設定發出一次實際請求，可能產生費用。不會傳送對話記錄。|保存済みの設定で実際にリクエストします。料金が発生する場合があります。会話履歴は送りません。
+Manual model ID|手动输入模型 ID|手動輸入模型 ID|モデル ID を手動入力
+Model call succeeded|模型调用成功|模型呼叫成功|モデルの呼び出しに成功しました
+My models|我的模型|我的模型|マイモデル
+No catalog yet. Enter an ID or go back and fetch the catalog.|暂无目录。可直接输入模型 ID，或返回获取目录。|暫無目錄。可直接輸入模型 ID，或返回取得目錄。|一覧がありません。ID を直接入力するか、戻って一覧を取得してください。
+Output token limit|输出 Token 上限|輸出 Token 上限|出力トークン上限
+Profile name|配置名称|設定名稱|設定名
+Provider saved. Fetch its catalog or enter a model ID.|供应商已保存。可获取目录或手动添加模型 ID。|供應商已儲存。可取得目錄或手動新增模型 ID。|プロバイダーを保存しました。一覧を取得するか、モデル ID を入力してください。
+Providers|供应商|供應商|プロバイダー
+Remove its profiles and switch any references first. Saved credentials will be removed.|请先切换关联引用并移除该供应商的模型配置。已保存的凭据将被删除。|請先切換相關參照並移除此供應商的模型設定。已儲存的憑證將被刪除。|先に参照先を変更し、関連するモデル設定を削除してください。保存した認証情報も削除されます。
+Remove profile|移除配置|移除設定|設定を削除
+Removed|已移除|已移除|削除しました
+Removes this profile only. The provider and other profiles are kept.|仅移除此配置。供应商和其他配置不会受影响。|僅移除此設定。供應商和其他設定不受影響。|この設定のみを削除します。プロバイダーと他の設定には影響しません。
+Select models or enter a model ID|请选择模型或手动输入模型 ID|請選取模型或手動輸入模型 ID|モデルを選択するか ID を入力してください
+Session title|会话标题|對話標題|セッション名
+Sessions|会话|對話|セッション
+Switch these references first|请先切换以下引用|請先切換以下參照|先に次の参照先を変更してください
+Test connection|测试连接|測試連線|接続テスト
+Test model|测试模型|測試模型|モデルをテスト
+Update this Host to manage model profiles|此主机协议较旧，请更新主机以管理独立模型配置。|此主機協定較舊，請更新主機以管理獨立模型設定。|独立したモデル設定を管理するにはホストの更新が必要です。
+Waiting for Host…|正在等待主机响应…|正在等待主機回應…|ホストの応答を待っています…
+This conversation|当前对话|目前對話|現在の会話
+Following Nous defaults|正在继承 Nous 默认设置|正在繼承 Nous 預設設定|Nous の既定値を使用中
+Personalization|个性化|個人化|パーソナライズ
+All settings|全部设置|所有設定|すべての設定
+Restore inheritance|恢复继承|恢復繼承|既定値に戻す
+Update this Host to configure model defaults|请更新此主机以设置默认模型。|請更新此主機以設定預設模型。|既定モデルの設定にはホストの更新が必要です。
+Used for new chats and chats following Nous. Pinned chats stay unchanged.|用于新对话和继承默认设置的对话。已单独指定模型或强度的对话不受影响。|用於新對話和繼承預設設定的對話。已單獨指定模型或強度的對話不受影響。|新規の会話と既定値を使う会話に適用します。個別に指定した会話は変わりません。
+Applies when selecting this agent or starting without a model.|选择此 Agent 或启动时未指定模型时使用。|選擇此 Agent 或啟動時未指定模型時使用。|このエージェントを選んだとき、またはモデル未指定で開始するときに使用します。
+Switch the draft model first|有草稿正在使用，请先切换草稿模型。|有草稿正在使用，請先切換草稿模型。|先に下書きのモデルを変更してください。
+Change the Nous or agent default first|请先更改 Nous 或 Agent 默认模型。|請先變更 Nous 或 Agent 預設模型。|先に Nous またはエージェントの既定モデルを変更してください。
+Change the delegation policy first|请先更改委派策略。|請先變更委派策略。|先に委任ポリシーを変更してください。
+Model in use by a session. Switch its model first.|有会话正在使用，请先切换会话模型。|有對話正在使用，請先切換其模型。|使用中のセッションのモデルを先に変更してください。
+Model in use by a queued delegation|有排队中的委派正在使用此模型。|有排隊中的委任正在使用此模型。|待機中の委任がこのモデルを使用しています。
+Model in use by a running turn|正在执行的任务使用了此模型。|正在執行的任務使用了此模型。|実行中のターンがこのモデルを使用しています。
+Model call failed|模型调用失败|模型呼叫失敗|モデルの呼び出しに失敗しました
+Model not available|模型不可用|模型無法使用|モデルは利用できません
+Remove this channel's model profiles first|请先移除此供应商的模型配置。|請先移除此供應商的模型設定。|先にこのプロバイダーのモデル設定を削除してください。
+Duplicate model profile name|配置名称重复|設定名稱重複|モデル設定名が重複しています
+Choose another title model first|请先更改会话标题模型。|請先變更對話標題模型。|先にタイトル生成モデルを変更してください。
+Policy saved|委派策略已保存|委派策略已儲存|委任ポリシーを保存しました
+Cannot connect to model catalog|无法连接模型目录|無法連接模型目錄|モデル一覧に接続できません
+Cannot read model catalog|无法读取模型目录|無法讀取模型目錄|モデル一覧を読み込めません
+Model ID overridden in config.toml|config.toml 已覆盖模型 ID|config.toml 已覆寫模型 ID|config.toml でモデル ID が上書きされています
+Host default|主机默认模型|主機預設模型|ホストの既定モデル
+Set as Host default|设为主机默认|設為主機預設|ホストの既定に設定
+Refresh completed · check provider status|已完成刷新，请检查供应商状态。|已完成重新整理，請檢查供應商狀態。|更新完了。プロバイダーの状態を確認してください。
+Input budget threshold|输入预算阈值|輸入預算閾值|入力予算のしきい値
+Recent turns|近期原文轮数|近期原文輪數|直近のターン数
+Organize context now|立即整理上下文|立即整理上下文|今すぐ整理
+Request diagnostics|请求诊断|請求診斷|リクエスト診断
+Cell only. External agents manage their own prompts, caches and retention.|仅支持 Cell。外部执行器自行管理提示、缓存和保留策略。|僅支援 Cell。外部執行器自行管理提示、快取和保留策略。|Cell 専用です。外部エージェントはプロンプト、キャッシュ、保持を独自に管理します。
+Forget|忘记|忘記|忘れる
+On|开|開|オン
+Deleting restarts main work context. Messages and backups remain.|删除会重新开始主工作上下文。历史消息和备份仍会保留。|刪除會重新開始主工作上下文。歷史訊息和備份仍會保留。|削除すると作業コンテキストがリセットされます。履歴とバックアップは残ります。
+Timeline|历史|歷史|履歴
+Search messages|搜索消息|搜尋訊息|メッセージを検索
+Temporary chat|临时对话|臨時對話|一時チャット
+Topics|话题|話題|トピック
+Topic|话题|話題|トピック
+No matching messages|没有匹配的消息|沒有符合的訊息|一致するメッセージはありません
+Newer messages|较新消息|較新訊息|新しいメッセージ
+Older messages|较早消息|較早訊息|古いメッセージ
+Search by keyword, date:YYYY-MM, project:name, task:ID or #ID|关键词、date:年-月、project:项目名、task:任务或 #消息编号|關鍵字、date:年-月、project:專案名、task:任務或 #訊息編號|キーワード、date:年-月、project:名前、task:ID または #メッセージ番号
+Usage|使用情况|使用情況|使用状況
+New folder|新建文件夹|新增資料夾|新規フォルダー
+Documents|文档|文件|ドキュメント
+Idle time|空闲时间|閒置時間|アイドル時間
+Automatic organization|自动整理|自動整理|自動整理
+Reset context|重置上下文|重設上下文|コンテキストをリセット
+Provider|供应商|供應商|プロバイダー
+Usage trend|用量趋势|用量趨勢|使用量の推移
+Tokens|Tokens|Tokens|トークン
+invalid memory folder|文件夹名称无效|資料夾名稱無效|フォルダー名が無効です
+cannot remove memory folder|无法移除记忆文件夹|無法移除記憶資料夾|メモリフォルダーを削除できません
+missing or linked memory path|记忆路径不存在或含链接|記憶路徑不存在或含連結|メモリのパスが存在しないか、リンクを含んでいます
+Update your local Host to manage memory.|请更新本机 Host 后管理记忆。|請更新本機 Host 後管理記憶。|メモリを管理するにはローカル Host を更新してください。
+Search document titles or content|搜索文档标题或内容|搜尋文件標題或內容|文書のタイトルや内容を検索
+Markdown supported…|支持 Markdown 格式…|支援 Markdown 格式…|Markdown 形式に対応…
+e.g. Communication preferences|例如：沟通偏好|例如：溝通偏好|例：会話の好み
+Project memories|项目记忆|專案記憶|プロジェクトのメモリ
+Lessons learned|经验与教训|經驗與教訓|経験と教訓
+Enter a title and content.|请填写标题和内容。|請填寫標題和內容。|タイトルと内容を入力してください。
+Use a title of up to 60 characters.|标题最多 60 个字符。|標題最多 60 個字元。|タイトルは60文字以内にしてください。
+This folder already has a document with that name.|该文件夹中已有同名文档。|該資料夾中已有同名文件。|このフォルダには同じ名前の文書があります。
+Enter a different folder name.|请填写不同的文件夹名称。|請填寫不同的資料夾名稱。|別のフォルダ名を入力してください。
+Use a folder name of up to 45 characters.|文件夹名称最多 45 个字符。|資料夾名稱最多 45 個字元。|フォルダ名は45文字以内にしてください。
+Select a memory document.|请选择一份记忆文档。|請選擇一份記憶文件。|メモリ文書を選択してください。
+Deleted. Memory index updated.|已删除，记忆索引已同步|已刪除，記憶索引已同步|削除し、メモリ索引を更新しました
+Saved. Memory index updated.|已保存，记忆索引已同步|已儲存，記憶索引已同步|保存し、メモリ索引を更新しました
+Delete folder|删除文件夹|刪除資料夾|フォルダを削除
+No documents yet|暂无文档|暫無文件|文書はまだありません
+No matching memories|未找到相关记忆|找不到相關記憶|一致するメモリはありません
+Pinned|置顶|置頂|固定
+Edit index|编辑索引|編輯索引|索引を編集
+Edit or move|编辑或移动|編輯或移動|編集または移動
+Saved memories|已保存的记忆|已儲存的記憶|保存したメモリ
+{n} documents|{n} 份文档|{n} 份文件|文書 {n} 件
+Add|新增|新增|追加
+Memories are stored separately from chats. You and Nous edit the same documents.|记忆和聊天记录分开保存。你和 Nous 编辑的是同一份文档。|記憶和聊天記錄分開儲存。你和 Nous 編輯的是同一份文件。|メモリとチャット履歴は別々に保存されます。あなたと Nous は同じ文書を編集します。
+Index links · Managed automatically|索引链接 · 自动维护|索引連結 · 自動維護|索引リンク · 自動管理
+Document links · Managed automatically|文档链接　自动维护|文件連結　自動維護|文書リンク · 自動管理
+Edit core memories. Nous manages the document links below.|编辑核心记忆。下方文档链接由 Nous 自动维护。|編輯核心記憶。下方文件連結由 Nous 自動維護。|コアメモリを編集します。下の文書リンクは Nous が自動管理します。
+Title|标题|標題|タイトル
+Save to|保存位置|儲存位置|保存先
+Content|内容|內容|内容
+{folder} contains {n} documents. Move or delete them first.|{folder} 中有 {n} 份文档。请先移动或删除这些文档。|{folder} 中有 {n} 份文件。請先移動或刪除這些文件。|{folder} に文書が {n} 件あります。先に移動または削除してください。
+{folder} contains subfolders. Remove them first.|{folder} 中有子文件夹。请先移除子文件夹。|{folder} 中有子資料夾。請先移除子資料夾。|{folder} にサブフォルダがあります。先に削除してください。
+{folder} is empty. Deletion cannot be undone.|{folder} 为空，删除后无法恢复。|{folder} 為空，刪除後無法復原。|{folder} は空です。削除すると元に戻せません。
+Create memory|新建记忆|建立記憶|メモリを作成
+Edit memory index|编辑记忆索引|編輯記憶索引|メモリ索引を編集
+Rename folder|重命名文件夹|重新命名資料夾|フォルダ名を変更
+Folder name|文件夹名称|資料夾名稱|フォルダ名
+Delete this memory?|删除这份记忆？|刪除這份記憶？|このメモリを削除しますか？
+This will delete “{title}” and its index link. Chat history is not affected.|将删除「{title}」和对应的索引链接，聊天记录不受影响。|將刪除「{title}」和對應的索引連結，聊天記錄不受影響。|「{title}」と索引リンクを削除します。チャット履歴には影響しません。
+Confirm deletion|确认删除|確認刪除|削除する
+Delete folder?|删除文件夹？|刪除資料夾？|フォルダを削除しますか？
+All|全部|全部|すべて
+All requests|全部请求|全部請求|すべてのリクエスト
+All types|全部类型|全部類型|すべての種類
+By provider and configuration|按供应商和配置查看|依供應商與設定檢視|プロバイダーと設定別
+By requests|按请求次数|依請求次數|リクエスト数順
+By total usage|按总用量|依總用量|総使用量順
+Cache hit rate is weighted by known input.|缓存命中率按已知输入量加权。|快取命中率依已知輸入量加權。|キャッシュヒット率は既知の入力量で重み付けしています。
+Cache write|缓存写入|快取寫入|キャッシュ書き込み
+Coding Agent|Coding Agent|Coding Agent|Coding Agent
+Context compaction|上下文整理|上下文整理|コンテキスト整理
+Context handoff|上下文接力|上下文接力|コンテキスト引き継ぎ
+Could not load usage.|无法加载使用情况。|無法載入使用情況。|使用状況を読み込めませんでした。
+Engineering task|工程任务|工程任務|開発タスク
+First request|首次请求|首次請求|初回リクエスト
+Follow-up|追加对话|追加對話|会話の追加
+History changed|历史已更改|歷史已變更|履歴の変更
+Input tokens|输入 Tokens|輸入 Tokens|入力トークン
+Instructions changed|指令已更改|指令已變更|指示の変更
+Keep at least one series visible|至少保留一个系列|至少保留一個系列|少なくとも 1 つの系列を表示してください
+Last 30 days|最近 30 天|最近 30 天|過去 30 日間
+Last 7 days|最近 7 天|最近 7 天|過去 7 日間
+Local prefix stability|本地前缀稳定率|本機前綴穩定率|ローカル接頭辞の安定率
+Local prefix stability is not the provider cache hit rate.|本地前缀稳定率不等于供应商缓存命中率。|本機前綴穩定率不等於供應商快取命中率。|ローカル接頭辞の安定率はプロバイダーのキャッシュヒット率とは異なります。
+Memory organization|记忆整理|記憶整理|記憶整理
+No matches|没有匹配项|沒有符合項目|一致なし
+No requests|无请求|無請求|リクエストなし
+No requests match these filters.|没有符合条件的请求。|沒有符合條件的請求。|条件に一致するリクエストはありません。
+Output tokens|输出 Tokens|輸出 Tokens|出力トークン
+Parameters changed|参数已更改|參數已變更|パラメーターの変更
+Provider · configuration|供应商 · 配置|供應商 · 設定|プロバイダー · 設定
+Recent requests|最近请求|最近請求|最近のリクエスト
+Request source|请求来源|請求來源|リクエスト元
+Request type|请求类型|請求類型|リクエストの種類
+Requests|请求次数|請求次數|リクエスト数
+Route changed|路线已更改|路線已變更|ルートの変更
+Same history|历史未更改|歷史未變更|履歴の変更なし
+Search model, source or provider|搜索模型、来源或供应商|搜尋模型、來源或供應商|モデル・送信元・プロバイダーを検索
+Shorter history|历史缩短|歷史縮短|履歴の短縮
+Some fields were not reported. Totals include only known values.|部分用量字段未返回，仅汇总已知值。|部分用量欄位未回傳，僅加總已知值。|未報告の項目があるため、既知の値のみ集計しています。
+Some usage is unknown|部分用量未知|部分用量未知|一部の使用量が不明
+The executor did not report usage|执行器未提供用量|執行器未提供用量|実行環境から使用量の報告がありません
+Time|时间|時間|時刻
+Title generation|生成标题|產生標題|タイトル生成
+Tools changed|工具已更改|工具已變更|ツールの変更
+Usage by model|模型用量分布|模型用量分佈|モデル別使用量
+Usage is unknown for this selection.|当前筛选范围的用量未知。|目前篩選範圍的用量未知。|この範囲の使用量は不明です。
+Usage unknown|用量未知|用量未知|使用量不明
+Uses the page filters. Only usage and diagnostics are recorded, not request bodies.|沿用页面筛选条件 · 仅展示用量与诊断，不记录请求正文。|沿用頁面篩選條件 · 僅顯示用量與診斷，不記錄請求內文。|ページの絞り込み条件を使用します。使用量と診断のみを記録し、リクエスト本文は記録しません。
+View all|查看全部|檢視全部|すべて表示
+View model details|查看模型明细|檢視模型明細|モデルの詳細を表示
+{n} requests|{n} 次请求|{n} 次請求|リクエスト {n} 件
+{n} requests reported no usage and count only as requests.|有 {n} 次请求未返回用量，仅计入请求次数。|有 {n} 次請求未回傳用量，僅計入請求次數。|{n} 件のリクエストは使用量が不明のため、件数にのみ含まれます。
+Current conversation|当前对话|目前對話|現在の会話
+Updated|更新于|更新於|更新
+Last updated|上次更新|上次更新|前回の更新
+Context is what Nous can directly reference when replying.|上下文是 Nous 在回复时能直接参考的内容。|上下文是 Nous 在回覆時能直接參考的內容。|コンテキストとは、Nous が返信時に直接参照できる内容です。
+Model window size unknown|模型窗口大小未知|模型視窗大小未知|モデルのウィンドウサイズは不明です
+Latest request|最近一次请求|最近一次請求|直近のリクエスト
+{p} of model window|占模型窗口的 {p}|佔模型視窗的 {p}|モデルのウィンドウの {p}
+Last organized|上次整理|上次整理|前回の整理
+No organization yet.|尚未整理。|尚未整理。|まだ整理されていません。
+Input at last organization: {a} → {b} Tokens.|上次整理前后，输入从 {a} 变为 {b} Tokens。|上次整理前後，輸入從 {a} 變為 {b} Tokens。|前回の整理前後の入力：{a} → {b} Tokens。
+Update unavailable. Showing the last data.|暂时无法更新，显示的是上次数据。|暫時無法更新，顯示的是上次資料。|更新できないため前回のデータを表示しています。
+Context breakdown · estimated|上下文组成 · 估算|上下文組成 · 估算|コンテキストの内訳 · 推定
+System instructions and tools|系统指令及工具定义|系統指令及工具定義|システム指示とツール定義
+Long-term memory|长期记忆|長期記憶|長期記憶
+History summary|历史摘要|歷史摘要|履歴の要約
+Recent conversation|近期对话|近期對話|直近の会話
+Tool results|工具结果|工具結果|ツールの結果
+Automatically organize context|自动整理上下文|自動整理上下文|コンテキストを自動整理
+Organize older turns while idle without interrupting conversation or deleting history.|在空闲时整理较早的对话，不会删除聊天记录或打断交流。|閒置時整理較早的對話，不會刪除聊天記錄或打斷交流。|待機時に古い会話を整理します。履歴の削除や会話の中断はありません。
+Automatic organization is off. Necessary organization still runs near the window limit so the conversation can continue.|已关闭自动整理。为保证对话能继续，接近容量上限时仍会进行必要整理。|已關閉自動整理。為確保對話能繼續，接近容量上限時仍會進行必要整理。|自動整理はオフです。上限に近づくと、会話を続けるために必要な整理のみ行います。
+Automatic threshold|自动整理阈值|自動整理閾值|自動整理のしきい値
+At {n}%, wait for the conversation to be idle before organizing.|达到 {n}% 后，等待对话空闲再整理。|達到 {n}% 後，等待對話閒置再整理。|{n}% に達すると会話の待機状態を待って整理します。
+Runs once per idle period. No new conversation means no repeat.|连续空闲只触发一次。没有新对话就不会重复整理。|連續閒置只觸發一次。沒有新對話就不會重複整理。|連続する待機中は一度だけ実行し、新しい会話がなければ繰り返しません。
+Keep recent turns|保留近期对话|保留近期對話|直近の会話を保持
+Keep the latest turns verbatim. Auto adapts to conversation length and available space.|整理时保留近期原文，自动模式根据对话长度和可用容量调整。|整理時保留近期原文，自動模式依對話長度和可用容量調整。|直近の会話を原文のまま保持します。自動モードでは会話の長さと空き容量に応じて調整します。
+Auto (recommended)|自动（推荐）|自動（建議）|自動（推奨）
+Last {n} turns|最近 {n} 轮|最近 {n} 輪|直近の {n} ターン
+Custom…|自定义…|自訂…|カスタム…
+1 minute|1 分钟|1 分鐘|1 分
+{n} minutes|{n} 分钟|{n} 分鐘|{n} 分
+Idle time (minutes)|空闲时间（分钟）|閒置時間（分鐘）|待機時間（分）
+Keep recent turns (count)|保留近期对话（轮）|保留近期對話（輪）|保持する直近のターン数
+Enter a positive whole number.|请输入正整数。|請輸入正整數。|正の整数を入力してください。
+Confirm|确认|確認|確定
+Manual actions|手动操作|手動操作|手動操作
+Organize context|整理上下文|整理上下文|コンテキストの整理
+Summarize older turns and keep chat history.|将较早的对话整理为摘要，保留聊天记录。|將較早的對話整理為摘要，保留聊天記錄。|古い会話を要約し、チャット履歴は残します。
+Organize now|立即整理|立即整理|今すぐ整理
+Organizing…|整理中…|整理中…|整理中…
+Organizing context…|正在整理上下文…|正在整理上下文…|コンテキストを整理中…
+Organized|整理完成|整理完成|整理完了
+✓ Organized|✓ 整理完成|✓ 整理完成|✓ 整理完了
+Organization failed. The previous context was kept.|本次整理未完成，原有内容已保留。|本次整理未完成，原有內容已保留。|整理できませんでした。元の内容は保持されています。
+Released {n} Tokens, a {p} reduction.|已释放 {n} Tokens，用量减少 {p}。|已釋放 {n} Tokens，用量減少 {p}。|{n} Tokens を解放し、使用量が {p} 減りました。
+Nothing needs organizing yet.|暂无需要整理的内容。|暫無需要整理的內容。|今は整理する内容がありません。
+Reset…|重置…|重設…|リセット…
+Start fresh while keeping chat history and long-term memory.|从全新的上下文开始，保留聊天记录和长期记忆。|從全新的上下文開始，保留聊天記錄和長期記憶。|チャット履歴と長期記憶を残し、新しいコンテキストで始めます。
+Reset context?|重置上下文？|重設上下文？|コンテキストをリセットしますか？
+Nous will no longer directly reference the previous conversation.|Nous 将不再直接参考此前的对话内容。|Nous 將不再直接參考此前的對話內容。|Nous は以前の会話を直接参照しなくなります。
+Chat history and long-term memory will not be deleted.|聊天记录和长期记忆不会删除。|聊天記錄和長期記憶不會刪除。|チャット履歴と長期記憶は削除されません。
+Running tasks will continue.|正在执行的任务将继续运行。|正在執行的任務將繼續執行。|実行中のタスクは継続します。
+Cleared short-term context will not be reintroduced automatically.|刚重置的短期对话不会被自动引入。|剛重設的短期對話不會被自動引入。|リセットした短期の会話は自動で再読み込みされません。
+Confirm reset|确认重置|確認重設|リセットを確定
+Context reset. System instructions and long-term memory were kept.|已重置上下文，保留系统指令和长期记忆。|已重設上下文，保留系統指令和長期記憶。|コンテキストをリセットし、システム指示と長期記憶を残しました。
+Context usage will appear after the first message.|发送第一条消息后，这里会显示上下文用量。|傳送第一則訊息後，這裡會顯示上下文用量。|最初のメッセージを送るとコンテキスト使用量が表示されます。
+Main conversation required|需要主对话|需要主要對話|メインチャットが必要です
+Settings changed; reload|设置已更改，请刷新。|設定已變更，請重新整理。|設定が変更されました。再読み込みしてください。
+Wait for this turn to finish|请等待当前轮次结束。|請等待目前輪次結束。|現在のターンが終わるまでお待ちください。
+1 document|1 份文档|1 份文件|1 件のドキュメント
+Organized · no net reduction in tokens.|已整理，Token 用量未减少。|已整理，Token 用量未減少。|整理しました。トークン使用量の減少はありません。
+Attach files by reference|引用本机文件|引用本機檔案|ローカルファイルを参照
+Checking attachments…|正在检查附件…|正在檢查附件…|添付を確認中…
+Drop to reference original files|松开以引用原文件|放開以引用原始檔案|ドロップして元ファイルを参照
+Shell commands cannot include file references|命令不能附带文件引用|命令不能附帶檔案引用|コマンドにファイル参照は添付できません
+This session only|仅当前会话|僅目前工作階段|このセッションのみ
+Delegate to all sessions on:|允许委派给以下 Host 的所有会话：|允許委派給以下 Host 的所有工作階段：|次の Host の全セッションに委任：
+Original reference|原件引用|原件引用|元ファイル参照
+Missing or inaccessible|已移动、删除或无权访问|已移動、刪除或無權存取|移動・削除済み、またはアクセス不可
+Changed · select again|已变更 · 请重新选择|已變更 · 請重新選取|変更済み · 再選択してください
+Unsupported file or path|不支持的文件或路径|不支援的檔案或路徑|非対応のファイルまたはパス
+Attachment count or metadata limit|附件数量或元数据超限|附件數量或中繼資料超限|添付数またはメタデータの上限超過
+Not attached|未附加|未附加|未添付
+Source|来源|來源|参照元
+Remote reference · select the original again|远端引用 · 请重新选择原件|遠端引用 · 請重新選取原件|リモート参照 · 元ファイルを再選択してください
+Remote Host attachment relay unavailable|远程 Host 不支持附件转发|遠端 Host 不支援附件轉送|リモート Host で添付の中継は利用できません
+Attachment delegation unavailable on this Host|此 Host 不支持附件委派|此 Host 不支援附件委派|この Host では添付の委任は利用できません
+Attachment source offline or unsupported|附件源离线或不受支持|附件來源離線或不受支援|添付元がオフラインまたは非対応です
+Attachment changed or replaced; select it again|附件已变更或被替换，请重新选择|附件已變更或遭取代，請重新選取|添付が変更または置換されました。再選択してください
+Attachment moved, deleted or inaccessible|附件已移动、删除或无权访问|附件已移動、刪除或無權存取|添付が移動・削除済み、またはアクセスできません
+Binary attachment or unsupported encoding|二进制附件或不支持的编码|二進位附件或不支援的編碼|バイナリ添付または非対応のエンコード
+Too many attachments or excessive metadata|附件数量或元数据超限|附件數量或中繼資料超限|添付数またはメタデータの上限超過
+Attachment not authorized for this destination|未授权此目标读取附件|未授權此目標讀取附件|この宛先には添付の読み取り権限がありません
+Remote Host reads excerpts through this device. Keep it online.|远程 Host 通过此设备按需读取片段，请保持在线。|遠端 Host 透過此裝置按需讀取片段，請保持在線。|リモート Host はこの端末経由で必要な部分を読み取ります。オンラインを維持してください。
+Delegated reference|委派引用|委派引用|委任された参照
+Remote reference|远端引用|遠端引用|リモート参照
+Remote attachments require a newer Host|远程附件需要更新 Host|遠端附件需要更新 Host|リモート添付には Host の更新が必要です
+Attachment source offline or disconnected; select the file again|附件源离线或断开，请重新选择文件|附件來源離線或中斷，請重新選取檔案|添付元がオフラインまたは切断されました。再選択してください
+Attachment source offline, expired or disconnected; select it again|附件源离线、过期或断开，请重新选择|附件來源離線、過期或中斷，請重新選取|添付元がオフライン、期限切れ、または切断されました。再選択してください
+SSH Host changed or restarted; reconnect and select files again|SSH Host 已更改或重启，请重连并重新选择文件|SSH Host 已變更或重新啟動，請重連並重新選取檔案|SSH Host が変更または再起動されました。再接続してファイルを選び直してください
+Delegation access|委派授权|委派授權|委任の許可
+Specific project sessions|限定项目会话|限定專案工作階段|特定のプロジェクトセッション
+Project directory access|项目目录权限|專案目錄權限|プロジェクトディレクトリの権限
+Full access|完全权限|完全權限|フルアクセス
+On demand|按需授权|按需授權|必要時に許可
+Update Host to manage directory access|请更新 Host 以管理目录权限|請更新 Host 以管理目錄權限|ディレクトリ権限の管理には Host の更新が必要です
+Full access skips directory prompts for browsing, searching, creating and connecting projects. OS and execution rules still apply.|完全权限下，浏览、查找、创建和接入项目无需逐项目录授权。系统权限和工程执行审批仍然适用。|完全權限下，瀏覽、尋找、建立和接入專案無需逐項目錄授權。系統權限和執行審批仍適用。|フルアクセスでは閲覧・検索・作成・接続時の確認を省略します。OS 権限と実行承認は引き続き適用されます。
+Default project directory|默认项目目录|預設專案目錄|既定のプロジェクトディレクトリ
+Use as default directory|设为默认目录|設為預設目錄|既定に設定
+Revoke|撤销授权|撤銷授權|許可を取り消す
+Allow and set as default directory|允许并设为默认项目目录|允許並設為預設專案目錄|許可して既定に設定
+Allow access|允许访问|允許存取|アクセスを許可
+Allow browsing, searching, creating and connecting projects in this directory and its subdirectories until revoked.|允许在此目录及其子目录中浏览、查找、创建和接入项目，直到撤销授权。|允許在此目錄及其子目錄中瀏覽、尋找、建立和接入專案，直到撤銷授權。|このディレクトリと配下の閲覧・検索・プロジェクト作成と接続を取り消すまで許可します。
+Clear|清除|清除|クリア
+Target|目标|目標|対象
+Updates|更新|更新|アップデート
+Build|构建|建置|ビルド
+On startup and every hour|启动时及每小时|啟動時及每小時|起動時と1時間ごと
+Downloading does not interrupt tasks. Restart after local tasks finish.|下载不会中断任务。请等本机任务完成后再重启。|下載不會中斷工作。請等本機工作完成後再重新啟動。|ダウンロードはタスクを中断しません。ローカルのタスク完了後に再起動してください。
+Host updates restart the Host and disconnect clients. Wait for tasks to finish before updating.|更新会重启 Host 并断开客户端连接。请等任务完成后再更新。|更新會重新啟動 Host 並中斷用戶端連線。請等工作完成後再更新。|更新すると Host が再起動し、クライアントが切断されます。タスクの完了を待ってください。
+Running version|运行版本|執行版本|実行中のバージョン
+Version mismatch|版本不一致|版本不一致|バージョンが異なります
+Build mismatch|构建不一致|建置不一致|ビルドが異なります
+Missing capabilities|缺少能力|缺少功能|不足している機能
+Updating local Host…|正在更新本机 Host…|正在更新本機 Host…|ローカル Host を更新中…
+Waiting for local tasks|等待本机任务完成|等待本機工作完成|ローカルタスクの完了待ち
+Update local Host|更新本机 Host|更新本機 Host|ローカル Host を更新
+Check failed|检查失败|檢查失敗|確認に失敗しました
+Desktop|桌面端|桌面端|デスクトップ
+Getting started|新手指引|新手指引|はじめに
+Skip|跳过|略過|スキップ
+What should we start with?|想先试试什么？|想先試試什麼？|何から始めましょうか？
+Pick an example to edit, then send it when you’re ready.|点选示例填入输入框，改好后再发送。|點選範例填入輸入框，修改後再傳送。|例を選ぶと入力欄に入ります。編集してから送信してください。
+Plan a quick dinner|安排一顿快手晚餐|安排一頓簡單的晚餐|手早く作れる夕食を考える
+Plan a vegetarian dinner for two in 30 minutes. Give me a shopping list and a cooking timeline.|帮我安排一顿 30 分钟能做好的双人素食晚餐，列出采购清单和烹饪时间表。|幫我安排一頓 30 分鐘能做好的雙人素食晚餐，列出採購清單和烹飪時間表。|30 分で作れる 2 人分のベジタリアンの夕食を考えて、買い物リストと調理の段取りを教えて。
+Explore an unfamiliar project · read only|只读梳理陌生项目|唯讀梳理陌生專案|初めてのプロジェクトを読み取り専用で調べる
+Ask which project to inspect first. Read only: don’t change files or run commands. Explain how to get started, list the key files and tell me what each one does.|先问我想看哪个项目。请只读梳理，不改文件、不运行命令。给我启动步骤，列出关键文件并说明它们的作用。|先問我想看哪個專案。請唯讀梳理，不改檔案、不執行指令。給我啟動步驟，列出關鍵檔案並說明其作用。|まず調べるプロジェクトを聞いて。読み取りのみで、ファイル変更やコマンド実行はしないで。起動手順と主要ファイルの役割を教えて。
+Optional|可选|選用|任意
+Choose an available model for this chat|为当前对话选择可用模型|為目前對話選擇可用模型|このチャットで使えるモデルを選択
+The current model isn’t available. Changing it won’t configure a Coding Agent.|当前模型不可用。切换对话模型不会配置 Coding Agent。|目前模型無法使用。切換對話模型不會設定 Coding Agent。|現在のモデルは使えません。切り替えても Coding Agent は設定されません。
+Connect my chat model|连接我的对话模型|連接我的對話模型|私のチャットモデルに接続
+This is separate from the Coding Agent. Use settings, not chat, for credentials. API usage is billed separately from a ChatGPT plan.|这是主对话模型，和工程执行器分开设置。请在设置中填写密钥或登录，不要把凭据发给我。API 用量与 ChatGPT 订阅分开计费。|這是主對話模型，與工程執行器分開設定。請在設定中填寫金鑰或登入，不要把憑證傳給我。API 用量與 ChatGPT 訂閱分開計費。|開発用の Coding Agent とは別の設定です。認証情報はチャットに送らず、設定で入力してください。API 利用料は ChatGPT のサブスクリプションとは別です。
+OpenAI · ChatGPT plan|OpenAI · ChatGPT 订阅登录|OpenAI · ChatGPT 訂閱登入|OpenAI · ChatGPT プランでログイン
+Project setup|工程准备|專案準備|プロジェクトの準備
+No local coding route is available. Check agents and their models before delegating.|本机暂无可用的工程执行路径。委派前，请检查执行器和模型。|本機暫無可用的工程執行路徑。委派前，請檢查執行器和模型。|ローカルで利用できる開発経路がありません。委任前にエージェントとモデルを確認してください。
+You can grant directory access when asked. No need to enable full access.|需要时再授权项目目录即可，无需开启完全访问。|需要時再授權專案目錄即可，不必開啟完整存取。|必要になったらディレクトリへのアクセスを許可できます。フルアクセスは不要です。
+Cell is disabled. Choose an external agent to chat.|Cell 已停用。请配置外部 Agent 后再聊天。|Cell 已停用。請設定外部 Agent 後再聊天。|Cell が無効です。チャット用に外部エージェントを設定してください。
+Project directories · SSH|项目目录 · SSH 主机|專案目錄 · SSH 主機|プロジェクトディレクトリ · SSH ホスト
+Other providers|其他供应商|其他供應商|その他のプロバイダー
+Started|已启动|已啟動|開始済み
+Worked for {time}|已工作 {time}|已工作 {time}|{time} 作業しました
+Progress update|阶段消息|階段訊息|進捗メッセージ
+Global conversation unavailable|全局会话不可用|全域對話無法使用|グローバルチャットを利用できません
+The global conversation is permanent|全局会话永久保留|全域對話永久保留|グローバルチャットは削除できません
+Could not load drafts.json|无法读取 drafts.json|無法讀取 drafts.json|drafts.json を読み込めません
+
+Files|文件|檔案|ファイル
+No Git repository detected|未检测到 Git 仓库|未偵測到 Git 儲存庫|Git リポジトリが見つかりません
+Git status unavailable|暂时无法获取 Git 状态|暫時無法取得 Git 狀態|Git の状態を取得できません
+Select a local project to use Files and Git.|请选择本机项目以使用文件和 Git。|請選擇本機專案以使用檔案和 Git。|ファイルと Git を使うにはローカルのプロジェクトを選んでください。
+Agent settings|Agent 设置|Agent 設定|エージェント設定
+All activity|全部活动|全部活動|すべてのアクティビティ
+Show less|收起|收合|閉じる
+Persona|人格|人格|人格
+Identity and persona|人格与身份|人格與身分|人格とアイデンティティ
+Work rules|工作规范|工作規範|作業ルール
+About me|关于我|關於我|私について
+History|历史|歷史|履歴
+Source conversation|来源会话|來源對話|元のチャット
+Automatically expand work in progress|自动展开正在进行的工作|自動展開進行中的工作|実行中の作業を自動展開
+Fold intermediate replies into work|折叠工作过程中的回复|摺疊工作過程中的回覆|作業途中の返信を折りたたむ
+We can start right away. I can work with files, run commands as your local account and delegate project work. This is not a sandbox.|你可以直接告诉我想做什么。我能处理文件、以你的本机账号执行命令，也能委派项目任务。当前环境不是沙箱。|你可以直接告訴我想做什麼。我能處理檔案、以你的本機帳號執行命令，也能委派專案工作。目前環境不是沙箱。|すぐに始められます。ファイルの操作、ローカルアカウントでのコマンド実行、プロジェクト作業の委任が可能です。サンドボックスではありません。
+Channels & models|渠道与模型|管道與模型|チャンネルとモデル
+Defaults & behavior|默认与行为|預設與行為|既定と動作
+Connect provider|连接供应商|連接供應商|プロバイダーに接続
+Manage channel|管理渠道|管理管道|チャンネルを管理
+Show in model picker|在模型选择器中显示|在模型選擇器中顯示|モデル選択に表示
+Choose another default or title model first|请先在“默认与行为”中更换默认模型或标题模型|請先在「預設與行為」中更換預設模型或標題模型|先に「既定と動作」で既定またはタイトル用のモデルを変更してください
+Enter a model ID or fetch the catalog.|输入模型 ID 或获取目录。|輸入模型 ID 或取得目錄。|モデル ID を入力するかカタログを取得してください。
+Choose a model to create a new profile.|选择一个模型，复制为新配置。|選取模型並複製為新設定。|モデルを選んで新しいプロファイルを作成します。
+This channel is managed in the Host configuration.|此渠道由主机配置文件管理。|此管道由主機設定檔管理。|このチャンネルはホストの設定ファイルで管理されています。
+Only new sessions use this default. Existing sessions keep their models.|只影响新建会话，已有会话保持原来的选择。|僅影響新建對話，現有對話保留原來的選擇。|新規セッションにのみ適用され、既存のセッションのモデルは変わりません。
+Working on it|正在工作|正在工作|作業中
+1 step completed|已完成 1 步|已完成 1 步|1 ステップ完了
+{n} steps completed|已完成 {n} 步|已完成 {n} 步|{n} ステップ完了
+1 step|1 步|1 步|1 ステップ
+{n} steps|{n} 步|{n} 步|{n} ステップ
+Build information|构建信息|建置資訊|ビルド情報
+Download update|下载更新|下載更新|更新をダウンロード
+Last successful check|上次成功检查|上次成功檢查|前回の確認成功日時
+Runs alongside the desktop|与桌面端配套运行|與桌面端配套執行|デスクトップと連携して動作
+Matched|已匹配|已相符|一致
+Update available|可更新|可更新|更新あり
+Waiting for tasks|等待任务|等待工作|タスクの完了待ち
+Build or protocol mismatch|构建或协议不匹配|建置或通訊協定不符|ビルドまたはプロトコルが不一致
+Hosts target the current desktop version. Updating restarts that Host and disconnects its clients. Wait for tasks to finish.|Host 以当前桌面版本为目标。更新会重启该主机并断开其客户端连接，请等任务完成后再更新。|Host 以目前桌面版本為目標。更新會重新啟動該主機並中斷其用戶端連線，請等工作完成後再更新。|Host は現在のデスクトップのバージョンに合わせます。更新すると対象の Host が再起動し、クライアントの接続が切れます。タスクの完了を待ってください。
+Check on startup and every hour. Never restart the desktop automatically.|启动时及每小时检查，不自动重启桌面端。|啟動時及每小時檢查，不自動重新啟動桌面端。|起動時と 1 時間ごとに確認します。デスクトップは自動で再起動しません。
+The desktop and local Host will restart. Other clients connected to this Host will disconnect.|桌面端与本机 Host 将重启，连接此 Host 的其他客户端将断开。|桌面端與本機 Host 將重新啟動，連接此 Host 的其他用戶端將中斷連線。|デスクトップとローカル Host が再起動し、他のクライアントとの接続が切れます。
+The local Host will restart and disconnect its clients. SSH Hosts are not affected.|本机 Host 将重启并断开客户端连接，不影响 SSH 主机。|本機 Host 將重新啟動並中斷用戶端連線，不影響 SSH 主機。|ローカル Host が再起動して接続が切れます。SSH ホストには影響しません。
+Previous settings category|上一个设置分类|上一個設定分類|前の設定カテゴリ
+Reset all shortcuts|恢复全部默认快捷键|還原所有預設快速鍵|すべてのショートカットをリセット
+Reset|恢复默认|還原預設|リセット
+Unbound|未绑定|未綁定|未割り当て
+Click a shortcut to change it. Esc cancels recording.|点击快捷键即可修改，按 Esc 取消录入。|點選快速鍵即可修改，按 Esc 取消錄入。|ショートカットをクリックして変更します。Esc で入力をキャンセルします。
+Press a shortcut…|请按下新的快捷键…|請按下新的快速鍵…|新しいショートカットを押してください…
+Shortcut already in use|快捷键已被占用|快速鍵已被使用|ショートカットが使用されています
+Use a modifier or a function key|请使用组合键或 F1–F24 功能键|請使用組合鍵或 F1–F24 功能鍵|修飾キーを組み合わせるか、F1～F24 を使用してください
+{n} subagents|{n} 个子智能体|{n} 個子智慧體|サブエージェント {n} 件
+All running|全部运行中|全部執行中|すべて実行中
+All completed|全部完成|全部完成|すべて完了
+All failed|全部失败|全部失敗|すべて失敗
+All cancelled|全部取消|全部取消|すべてキャンセル済み
+All interrupted|全部中断|全部中斷|すべて中断
+All waiting|全部等待中|全部等候中|すべて待機中
+Sub Agents|子智能体|子智慧體|サブエージェント
+These settings apply to new Nous Cell tasks on this Host, not to external agents.|设置只对本主机上新建的 Nous Cell 子任务生效，不影响外部 Agent。|設定僅適用於此主機新建的 Nous Cell 子任務，不影響外部 Agent。|このホストの新しい Nous Cell サブタスクにのみ適用され、外部エージェントには影響しません。
+Parallel limit per parent|每个父智能体的并发上限|每個父智慧體的並行上限|親エージェントごとの同時実行数
+Same as parent|跟随父智能体|跟隨父智慧體|親エージェントと同じ
+Update Host to configure Sub Agents|请更新 Host 以配置子智能体|請更新 Host 以設定子智慧體|サブエージェントの設定には Host の更新が必要です
+Invalid Sub Agent limit|子智能体并发上限无效|子智慧體並行上限無效|サブエージェントの同時実行数が無効です
+Check subagents.json on the Host|请检查主机上的 subagents.json|請檢查主機上的 subagents.json|ホストの subagents.json を確認してください
+Assignment|任务指令|任務指令|依頼内容
+Parent waiting|父智能体等待中|父智慧體等候中|親が待機中
+Previous Sub Agent|上一个子智能体|上一個子智慧體|前のサブエージェント
+Next Sub Agent|下一个子智能体|下一個子智慧體|次のサブエージェント
+Parent model|父模型|父模型|親モデル
+Tool log|工具记录|工具記錄|ツール履歴
+# Activity timeline
+<1s|不到 1 秒|不到 1 秒|1 秒未満
+{s}s|{s} 秒|{s} 秒|{s} 秒
+{m}m {s}s|{m} 分 {s} 秒|{m} 分 {s} 秒|{m} 分 {s} 秒
+{h}h {m}m {s}s|{h} 小时 {m} 分 {s} 秒|{h} 小時 {m} 分 {s} 秒|{h} 時間 {m} 分 {s} 秒
+Changed 1 file|修改 1 个文件|修改 1 個檔案|1 ファイルを変更
+Changed {n} files|修改 {n} 个文件|修改 {n} 個檔案|{n} ファイルを変更
+Read 1 file|读取 1 个文件|讀取 1 個檔案|1 ファイルを読み取り
+Read {n} files|读取 {n} 个文件|讀取 {n} 個檔案|{n} ファイルを読み取り
+1 read|读取 1 次|讀取 1 次|読み取り 1 回
+{n} reads|读取 {n} 次|讀取 {n} 次|読み取り {n} 回
+1 search|搜索 1 次|搜尋 1 次|検索 1 回
+{n} searches|搜索 {n} 次|搜尋 {n} 次|検索 {n} 回
+Read 1 page|阅读 1 个网页|閱讀 1 個網頁|1 ページを閲覧
+Read {n} pages|阅读 {n} 个网页|閱讀 {n} 個網頁|{n} ページを閲覧
+1 directory listing|浏览 1 次目录|瀏覽 1 次目錄|ディレクトリ閲覧 1 回
+{n} directory listings|浏览 {n} 次目录|瀏覽 {n} 次目錄|ディレクトリ閲覧 {n} 回
+Ran 1 command|已执行 1 条命令|已執行 1 條指令|コマンド実行 1 回
+Ran {n} commands|已执行 {n} 条命令|已執行 {n} 條指令|コマンド実行 {n} 回
+1 test passed|1 项测试通过|1 項測試通過|テスト 1 件合格
+{n} tests passed|{n} 项测试通过|{n} 項測試通過|テスト {n} 件合格
+1 match|匹配 1 行|符合 1 行|1 行一致
+{n} matches|匹配 {n} 行|符合 {n} 行|{n} 行一致
+1 result|1 条结果|1 筆結果|結果 1 件
+{n} results|{n} 条结果|{n} 筆結果|結果 {n} 件
+Line {a}|第 {a} 行|第 {a} 行|{a} 行目
+Lines {a}–{b}|第 {a}–{b} 行|第 {a}–{b} 行|{a}–{b} 行目
+Show earlier activity ({n})|查看更早的 {n} 项活动|檢視更早的 {n} 項活動|以前のアクティビティを表示（{n} 件）
+Read attachment|读取附件|讀取附件|添付ファイルを読む
+Search attachment|搜索附件|搜尋附件|添付ファイルを検索
+Modify|修改|修改|変更
+Search|搜索|搜尋|検索
+Action|操作|操作|操作
+Test|测试|測試|テスト
+List|列出|列出|一覧
+Read page|阅读|閱讀|閲覧
+Raw data|原始数据|原始資料|生データ
+Partial file|仅读取了部分内容|僅讀取部分內容|ファイルの一部のみ読み取り
+Partial diff|仅记录了部分差异|僅記錄部分差異|差分の一部のみ記録
+Partial results|仅显示部分结果|僅顯示部分結果|結果の一部を表示
+Terminal output|终端输出|終端輸出|ターミナル出力
+Exit {n}|退出码 {n}|結束代碼 {n}|終了コード {n}
+Line|行|行|行
+Page|页|頁|ページ
+Slide|幻灯片|投影片|スライド
+Offset|偏移量|偏移量|オフセット
+Status|状态|狀態|状態
+Message|消息|訊息|メッセージ
+Task|任务|工作|タスク
+Path|路径|路徑|パス
+Description|说明|說明|説明
+Session|会话|對話|セッション
+Role|角色|角色|役割
+Query|关键词|關鍵字|キーワード
+Text|文本|文字|テキスト
+Items|项目|項目|項目
+Yes|是|是|はい
+No|否|否|いいえ
+Item name|名称|名稱|名前
+Read evidence|回看记录|回顧記錄|記録を確認
+No changes|无变化|未變更|変更なし
+No release repository configured.|未配置版本发布地址。|未設定版本發佈位址。|リリース先が設定されていません。

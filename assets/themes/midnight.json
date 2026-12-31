@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "midnight",
+  "name": "Nous Midnight",
+  "appearance": "dark",
+  "colors": {
+    "surface.base": "#000000",
+    "surface.canvas": "#000000",
+    "surface.subtle": "#101012",
+    "surface.input": "#141416",
+    "surface.elevated": "#1B1B1E",
+    "foreground.primary": "#F0F0F2",
+    "foreground.secondary": "#B4B4BB",
+    "border.default": "#303035",
+    "accent.fill": "#D3D4DD",
+    "accent.text": "#E3E4EC",
+    "accent.subtle": "#27282F",
+    "status.success": "#75DBBF",
+    "status.error": "#FF918B",
+    "status.info": "#99BCF5",
+    "status.warning": "#F9C679",
+    "text.link": "#99BCF5"
+  }
+}

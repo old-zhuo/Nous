@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "dawn",
+  "name": "Dawn",
+  "appearance": "light",
+  "colors": {
+    "surface.base": "#F7ECF0",
+    "surface.canvas": "#FFF9FB",
+    "surface.subtle": "#F9EEF3",
+    "surface.input": "#FFFFFF",
+    "surface.elevated": "#FFFFFF",
+    "foreground.primary": "#402F3A",
+    "foreground.secondary": "#705563",
+    "border.default": "#EDDCE4",
+    "accent.fill": "#A04C70",
+    "accent.text": "#8B3F63",
+    "accent.subtle": "#F4DAE6",
+    "status.success": "#256457",
+    "status.error": "#A92D40",
+    "status.info": "#564B9D",
+    "status.warning": "#854818"
+  }
+}

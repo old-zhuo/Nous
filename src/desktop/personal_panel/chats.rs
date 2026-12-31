@@ -1,0 +1,756 @@
+use super::*;
+use chrono::{DateTime, Local, NaiveDate};
+use nous::transport::Client;
+use std::time::Duration;
+
+// Never display (or act on) hits from a previous session, branch or query.
+#[derive(Clone, PartialEq)]
+struct Scope {
+    id: String,
+    branch: i64,
+    revision: (i64, Vec<i64>),
+    query: String,
+    before: i64,
+}
+impl Scope {
+    fn new(s: &nous::Session, data: &Snapshot, query: &str, before: i64) -> Self {
+        Self {
+            id: s.id.clone(),
+            branch: s.branch,
+            revision: nous::history::revision(data, query, before),
+            query: query.to_owned(),
+            before,
+        }
+    }
+}
+#[derive(Default)]
+pub(super) struct History {
+    scope: Option<Scope>,
+    search: Option<Task<()>>,
+    hits: Vec<Entry>,
+    pages: Vec<i64>,
+    failed: bool,
+    generation: u64,
+}
+#[derive(Clone)]
+pub(crate) enum Operation {
+    Retry,
+    Newer,
+    Older,
+    Locate(usize),
+    Quote(usize),
+    Topic(usize),
+}
+use Operation as Op;
+
+impl History {
+    fn action(&self, op: Op) -> Do {
+        PA(Action::History(self.generation, op))
+    }
+    fn change_scope(&mut self, scope: Option<Scope>) -> bool {
+        if self.scope == scope {
+            return false;
+        }
+        self.invalidate();
+        self.scope = scope;
+        true
+    }
+    pub(super) fn invalidate(&mut self) {
+        self.scope = None;
+        self.search = None;
+        self.hits.clear();
+        self.failed = false;
+        self.generation = self.generation.wrapping_add(1);
+    }
+    pub(super) fn reset(&mut self) {
+        self.invalidate();
+        self.pages.clear();
+    }
+}
+
+fn group(ms: i64, today: NaiveDate) -> (&'static str, String) {
+    let Some(at) = DateTime::from_timestamp_millis(ms).filter(|_| ms > 0) else {
+        return ("Today", String::new());
+    };
+    let at = at.with_timezone(&Local);
+    match (today - at.date_naive()).num_days() {
+        ..=0 => ("Today", clock(ms)),
+        1 => ("Yesterday", clock(ms)),
+        _ => ("Earlier", at.format("%m/%d").to_string()),
+    }
+}
+fn reference(hit: &Entry) -> String {
+    match hit.data["ordinal"].as_u64() {
+        Some(n) => format!("#{}.{}", hit.id, n + 1),
+        None => format!("#{}", hit.id),
+    }
+}
+fn anchor(rows: &[timeline::Row], snapshot: &Snapshot, hit: &Entry) -> Option<usize> {
+    let ordinal = hit.data["ordinal"].as_u64();
+    let offset = hit.data["offset"].as_u64().unwrap_or_default() as usize;
+    let mut first = None;
+    for (ix, row) in rows.iter().enumerate() {
+        if row.entry(snapshot).is_none_or(|e| e.id != hit.id) {
+            continue;
+        }
+        match &row.part {
+            timeline::Part::Chat { ordinal: n, .. } if ordinal == Some(*n as u64) => {
+                return Some(ix);
+            }
+            timeline::Part::Body(range) if ordinal.is_none() => {
+                if range.contains(&offset) {
+                    return Some(ix);
+                }
+                first.get_or_insert(ix);
+            }
+            _ => {}
+        }
+    }
+    first
+}
+impl Desk {
+    fn history_scope(&self, cx: &App) -> Option<Scope> {
+        let s = self.current()?;
+        if !self.personal()
+            || self.prefs.personal_tab != 0
+            || !self.hosts[0].ssh.is_empty()
+            || self.id != self.identity.main_id
+            || self.id != self.data().id
+            || !self.machines[0].online
+            || self.identity.needs_review()
+            || self.blank().is_some()
+            || s.head <= 0
+        {
+            return None;
+        }
+        let panel = &self.pa_panel;
+        Some(Scope::new(
+            s,
+            self.data(),
+            panel.query.read(cx).value().trim(),
+            panel.history.pages.last().copied().unwrap_or_default(),
+        ))
+    }
+    fn fetch_history(&mut self, cx: &mut Context<Self>) {
+        let scope = self.history_scope(cx);
+        let history = &mut self.pa_panel.history;
+        if !history.change_scope(scope.clone()) {
+            return;
+        }
+        cx.notify();
+        let Some(scope) = scope else { return };
+        let generation = history.generation;
+        let runtime = self.pool.runtime.handle().clone();
+        let host = self.hosts[0].clone();
+        // Read-only IPC on a separate connection, never the active reply pump.
+        history.search = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(260))
+                .await;
+            let job = runtime.spawn(async move {
+                let mut client = Client::connect(&host).await?;
+                let reply = client
+                    .call(Request::Timeline {
+                        id: scope.id,
+                        query: scope.query,
+                        before: scope.before,
+                    })
+                    .await?;
+                Ok::<_, anyhow::Error>(reply.entries)
+            });
+            let result = job.await;
+            let _ = this.update(cx, |desk, cx| {
+                let current = desk.history_scope(cx);
+                let h = &mut desk.pa_panel.history;
+                if generation != h.generation {
+                    return;
+                }
+                if current != h.scope {
+                    h.invalidate();
+                } else {
+                    h.search = None;
+                    match result {
+                        Ok(Ok(hits)) => h.hits = hits,
+                        _ => h.failed = true,
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+    pub(super) fn history_action(
+        &mut self,
+        generation: u64,
+        op: Op,
+        win: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.history_scope(cx);
+        let h = &mut self.pa_panel.history;
+        if generation != h.generation {
+            return;
+        }
+        if current.is_none() || h.scope != current {
+            return;
+        }
+        match op {
+            Op::Newer => {
+                h.pages.pop();
+            }
+            Op::Older => {
+                if let Some(last) = h.hits.last().filter(|e| e.data["more"] == true) {
+                    h.pages.push(last.id);
+                }
+            }
+            Op::Retry => {}
+            Op::Topic(i) | Op::Locate(i) | Op::Quote(i) => {
+                let Some(hit) = h.hits.get(i) else {
+                    return;
+                };
+                if matches!(op, Op::Topic(_)) {
+                    if let Some(id) = hit.data["topic_id"].as_i64() {
+                        self.pa_panel.query.update(cx, |input, cx| {
+                            input.set_value(format!("topic:{id}"), win, cx)
+                        });
+                    }
+                    return;
+                }
+                let Some(ix) = anchor(&self.timeline.rows, &self.machines[0].data, hit) else {
+                    return;
+                };
+                if matches!(op, Op::Quote(_)) {
+                    let quote = format!(
+                        "> {} · {}\n\n",
+                        reference(hit),
+                        clip(&timeline::single_line(&hit.text), 180)
+                    );
+                    if self.editor.read(cx).is_composing() || self.sending() {
+                        return;
+                    }
+                    self.editor.update(cx, |editor, cx| {
+                        editor.set_selected_range(0..0, cx);
+                        editor.insert(quote, win, cx);
+                        editor.focus(win, cx);
+                    });
+                    self.capture_reply(cx);
+                } else if ix < self.list.item_count() {
+                    self.rail_jump = None;
+                    self.list.pause_following_tail();
+                    self.list.scroll_to(ListOffset {
+                        item_ix: ix,
+                        offset_in_item: px(0.),
+                    });
+                }
+                return;
+            }
+        }
+        h.invalidate();
+        self.pa_panel.scroll[0].set_offset(point(px(0.), px(0.)));
+    }
+    fn topic_index(&self, cx: &mut Context<Self>) -> Div {
+        let p = cx.ink();
+        let panel = &self.pa_panel;
+        let h = &panel.history;
+        let scope = self.history_scope(cx);
+        let mut body = col()
+            .child(
+                row()
+                    .mt_2()
+                    .h(px(35.))
+                    .px(px(11.))
+                    .gap(px(7.))
+                    .rounded(px(10.))
+                    .bg(p.surface.subtle)
+                    .text_color(p.foreground.secondary)
+                    .child(glyph(I::Search, 16.))
+                    .child(
+                        grow().child(
+                            Input::new(&panel.query)
+                                .bg(p.surface.subtle)
+                                .cleanable(true)
+                                .appearance(false)
+                                .bordered(false),
+                        ),
+                    ),
+            )
+            .child(hint(
+                "Search by keyword, date:YYYY-MM, project:name, task:ID or #ID",
+                p,
+            ));
+        if scope.is_none() {
+            return body.child(hint(
+                if self.blank().is_some() || self.current().is_some_and(|s| s.head == 0) {
+                    "No messages yet"
+                } else if !self.machines[0].online {
+                    "Offline"
+                } else {
+                    "Loading…"
+                },
+                p,
+            ));
+        }
+        if h.scope != scope || h.search.is_some() {
+            return body.child(hint("Loading…", p));
+        }
+        if h.failed {
+            return body.child(self.button(
+                "history-retry",
+                I::RefreshCw,
+                "Retry",
+                h.action(Op::Retry),
+                cx,
+            ));
+        }
+        let topics = panel.query.read(cx).value().trim().is_empty();
+        if topics {
+            body = body.child(header("Topics", p));
+        }
+        if !h.pages.is_empty() {
+            body = body.child(self.button(
+                "history-newer",
+                I::ChevronLeft,
+                "Newer messages",
+                h.action(Op::Newer),
+                cx,
+            ));
+        }
+        if h.hits.is_empty() {
+            return body.child(hint(
+                if topics {
+                    "No messages yet"
+                } else {
+                    "No matching messages"
+                },
+                p,
+            ));
+        }
+        let today = Local::now().date_naive();
+        for (i, hit) in h.hits.iter().enumerate() {
+            let (heading, time) = group(hit.at, today);
+            let stamp = if heading == "Earlier" {
+                DateTime::from_timestamp_millis(hit.at)
+                    .map(|d| d.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string())
+                    .unwrap_or_default()
+            } else {
+                format!("{} {time}", tr(heading))
+            };
+            let speaker = if hit.kind == "user" {
+                tr("You")
+            } else {
+                &self.identity.name
+            };
+            let reference = reference(hit);
+            let key = format!("history-{reference}");
+            let info = format!("{stamp}  ·  {speaker}  {reference}");
+            body = body.child(
+                col()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(p.border.default)
+                    .child(
+                        click(key.clone(), h.action(Op::Locate(i)), cx)
+                            .flex_col()
+                            .items_start()
+                            .rounded_md()
+                            .p_2()
+                            .gap_1()
+                            .hover(|d| d.bg(p.interaction.hover))
+                            .child(label(info, p.foreground.muted).max_w_full().truncate())
+                            .child(
+                                label(timeline::single_line(&hit.text), p.foreground.primary)
+                                    .text_size(px(14.))
+                                    .line_height(px(20.))
+                                    .max_w_full()
+                                    .line_clamp(2),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .child(self.button(
+                                format!("{key}-topic"),
+                                I::MessageCircle,
+                                "Topic",
+                                h.action(Op::Topic(i)),
+                                cx,
+                            ))
+                            .child(self.button(
+                                format!("{key}-quote"),
+                                I::SquarePen,
+                                "Quote",
+                                h.action(Op::Quote(i)),
+                                cx,
+                            )),
+                    ),
+            );
+        }
+        if h.hits.last().is_some_and(|e| e.data["more"] == true) {
+            body = body.child(self.button(
+                "history-older",
+                I::ChevronRight,
+                "Older messages",
+                h.action(Op::Older),
+                cx,
+            ));
+        }
+        body
+    }
+    pub(super) fn chat_history(&self, cx: &mut Context<Self>) -> Div {
+        let h = &self.pa_panel.history;
+        if h.scope != self.history_scope(cx) {
+            let desk = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = desk.update(cx, |desk, cx| desk.fetch_history(cx));
+            });
+        }
+        if self.main_chat() {
+            self.topic_index(cx)
+        } else {
+            col().mt_3().child(self.button(
+                "pa-history",
+                I::MessageSquare,
+                &self.identity.name,
+                Do::Home,
+                cx,
+            ))
+        }
+    }
+    pub(super) fn personal_activity(&self, cx: &Context<Self>) -> Div {
+        let p = cx.ink();
+        let data = &self.machines[0].data;
+        let expanded = self.pa_panel.activity_limit > 0;
+        let (tasks, more) = self
+            .dock
+            .activity(data, self.pa_panel.activity_limit.max(3));
+        let mut body = col().child(
+            row()
+                .h(px(48.))
+                .pt_2()
+                .px_1()
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tr("All activity")),
+                )
+                .child(grow())
+                .when(expanded || more, |d| {
+                    d.child(
+                        click("activity-all", PA(Action::Activity(!expanded)), cx)
+                            .text_color(p.foreground.secondary)
+                            .hover(|d| d.text_color(p.accent.text))
+                            .text_size(px(12.))
+                            .gap_1()
+                            .child(tr(if expanded { "Show less" } else { "View all" }))
+                            .child(glyph(
+                                if expanded {
+                                    I::ChevronDown
+                                } else {
+                                    I::ChevronRight
+                                },
+                                12.,
+                            )),
+                    )
+                }),
+        );
+        if tasks.is_empty() {
+            return body.child(hint("No project activity yet", p));
+        }
+        let today = Local::now().date_naive();
+        for slot in tasks {
+            let task = &data.tasks[slot.index];
+            let key = &data.tasks[slot.receipts[0]].id;
+            let show = self.pa_panel.deliveries.as_ref() == Some(key);
+            let (_, time) = group(
+                if task.ended_at > 0 {
+                    task.ended_at
+                } else {
+                    task.started
+                },
+                today,
+            );
+            let target = self.task_target(task);
+            let (state, icon, color) = match task.state.as_str() {
+                "waiting" => (
+                    "Waiting for your answer",
+                    I::CircleQuestionMark,
+                    p.status.waiting,
+                ),
+                "running" => ("running", I::LoaderCircle, p.status.running),
+                "queued" => ("Queued", I::Clock, p.status.info),
+                _ if task.follow_up_blocked => {
+                    ("Follow-up blocked", I::TriangleAlert, p.status.warning)
+                }
+                "idle" => ("Execution ended", I::CircleCheck, p.status.success),
+                "failed" => ("Failed", I::CircleX, p.status.error),
+                "interrupted" => ("interrupted", I::TriangleAlert, p.status.warning),
+                "stopped" => ("stopped", I::Square, p.status.warning),
+                "cancelled" => ("Cancelled", I::Square, p.foreground.muted),
+                "offline" => ("Offline", I::Unplug, p.foreground.muted),
+                _ => ("Result unknown", I::CircleQuestionMark, p.foreground.muted),
+            };
+            let detail = match task.state.as_str() {
+                "running" if task.started > 0 => {
+                    let secs = (Local::now().timestamp_millis() - task.started).max(0) / 1000;
+                    if secs >= 60 {
+                        format!("{}m {:02}s", secs / 60, secs % 60)
+                    } else {
+                        format!("{secs}s")
+                    }
+                }
+                "idle" if !task.follow_up_blocked => time,
+                _ => tr(state).to_owned(),
+            };
+            let project = if task.path.is_empty() {
+                task.host.clone()
+            } else {
+                leaf(&task.path)
+            };
+            let expand = PA(Action::Receipts(key.clone()));
+            let action =
+                target.map_or_else(|| expand.clone(), |n| Do::Select(n, task.session.clone()));
+            let card = click(format!("activity-{key}"), action, cx)
+                .w_full()
+                .h(px(60.))
+                .rounded_lg()
+                .gap(px(9.))
+                .px(px(6.))
+                .hover(|d| d.bg(p.interaction.hover))
+                .child(div().text_color(color).mb(px(18.)).child(glyph(icon, 15.)))
+                .child(
+                    col()
+                        .min_w_0()
+                        .flex_1()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(14.))
+                                .line_height(px(20.))
+                                .child(session_title(&data.tasks[slot.receipts[0]].title)),
+                        )
+                        .child(
+                            label(format!("{project} · {detail}"), p.foreground.muted)
+                                .truncate()
+                                .text_size(px(12.))
+                                .line_height(px(18.)),
+                        ),
+                )
+                .child(
+                    click(format!("delivery-{key}"), expand, cx)
+                        .size(px(24.))
+                        .rounded_md()
+                        .justify_center()
+                        .text_color(p.foreground.muted)
+                        .hover(|d| d.bg(p.interaction.hover))
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr("Delivery details"))
+                                .build(w, cx)
+                        })
+                        .child(glyph(
+                            if show {
+                                I::ChevronDown
+                            } else {
+                                I::ChevronRight
+                            },
+                            12.,
+                        )),
+                );
+            body = body.child(card);
+            if show {
+                body = body.child(
+                    click(
+                        format!("origin-{key}"),
+                        PA(Action::OpenChat(task.source.clone())),
+                        cx,
+                    )
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .text_color(p.accent.text)
+                    .text_size(px(13.))
+                    .child(glyph(I::ArrowUpRight, 14.))
+                    .child(tr("Source conversation")),
+                );
+                for &i in &slot.receipts {
+                    let receipt = &data.tasks[i];
+                    body = body.child(self.task_card(receipt, cx));
+                    if task_dock::attention(receipt)
+                        && self.prefs.acknowledged_tasks.get(&receipt.id) != Some(&receipt.ended_at)
+                    {
+                        body = body.child(
+                            click(
+                                format!("ack-{}", receipt.id),
+                                PA(Action::Acknowledge(receipt.id.clone(), receipt.ended_at)),
+                                cx,
+                            )
+                            .px_2()
+                            .py_1()
+                            .text_color(p.status.warning)
+                            .child(tr("Acknowledge")),
+                        );
+                    }
+                }
+            }
+        }
+        body.when(expanded && more, |d| {
+            d.child(
+                click("more-activity", PA(Action::MoreActivity), cx)
+                    .p_2()
+                    .text_color(p.accent.text)
+                    .child(tr("Show more")),
+            )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Entry, History, Local, Scope, Snapshot, anchor, group,
+        timeline::{Part, Row},
+    };
+    use nous::{Session, Task, history::search};
+
+    fn entry(id: i64, kind: &str, text: &str) -> Entry {
+        Entry {
+            id,
+            at: 1000 + id,
+            kind: kind.into(),
+            text: text.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn tools_and_receipts_keep_the_topic_list_mounted() {
+        let mut session = Session {
+            id: "main".into(),
+            head: 1,
+            ..Default::default()
+        };
+        let mut data = Snapshot {
+            id: session.id.clone(),
+            entries: vec![entry(1, "user", "first topic")],
+            ..Default::default()
+        };
+        let mut history = History {
+            scope: Some(Scope::new(&session, &data, "", 0)),
+            hits: search(&data.entries, "", 0),
+            ..Default::default()
+        };
+        for name in ["read", "shell", "web_search", "write"] {
+            data.live.draft = Some(entry(0, "assistant", "streaming"));
+            assert!(history.scope == Some(Scope::new(&session, &data, "", 0)));
+            data.live.draft = None;
+            for kind in ["assistant", "call", "tool", "wake"] {
+                session.head += 1;
+                let mut e = entry(
+                    session.head,
+                    kind,
+                    if kind == "assistant" { "progress" } else { "" },
+                );
+                e.data = serde_json::json!({"name":name});
+                data.entries.push(e);
+                if kind == "wake" {
+                    data.tasks.push(Task {
+                        source: session.id.clone(),
+                        source_node: 1,
+                        ..Default::default()
+                    });
+                }
+                let scope = Some(Scope::new(&session, &data, "", 0));
+                let hits = search(&data.entries, "", 0);
+                assert_eq!(hits.len(), 1);
+                assert_eq!(hits[0].text, "first topic");
+                if history.change_scope(scope) {
+                    history.hits = hits;
+                }
+            }
+        }
+        assert_eq!(history.generation, 0, "unnecessary loading transitions");
+        session.head += 1;
+        data.entries.push(entry(session.head, "user", "new topic"));
+        assert!(history.change_scope(Some(Scope::new(&session, &data, "", 0))));
+        assert!(history.hits.is_empty());
+        assert_eq!(search(&data.entries, "", 0)[0].text, "new topic");
+    }
+
+    #[test]
+    fn returning_to_a_scope_never_revives_its_pending_generation() {
+        let data = Snapshot::default();
+        let original = Scope::new(&Session::default(), &data, "", 0);
+        let mut history = History::default();
+        history.change_scope(Some(original.clone()));
+        for other in [
+            Some(Scope {
+                id: "other".into(),
+                ..original.clone()
+            }),
+            Some(Scope {
+                branch: 2,
+                ..original.clone()
+            }),
+            Some(Scope {
+                query: "text".into(),
+                ..original.clone()
+            }),
+            Some(Scope {
+                before: 5,
+                ..original.clone()
+            }),
+            None,
+        ] {
+            let pending = history.generation;
+            history.hits.push(entry(1, "user", "old"));
+            assert!(history.change_scope(other));
+            assert!(history.hits.is_empty());
+            assert!(history.change_scope(Some(original.clone())));
+            assert_ne!(history.generation, pending);
+        }
+    }
+
+    #[test]
+    fn locate_uses_the_original_message_and_committed_bubble_ordinal() {
+        let mut hit = Entry {
+            id: 3,
+            data: serde_json::json!({"ordinal":1}),
+            ..Default::default()
+        };
+        let s = Snapshot {
+            entries: vec![hit.clone()],
+            ..Default::default()
+        };
+        let rows = [0, 1].map(|ordinal| Row {
+            source: 0,
+            part: Part::Chat {
+                result: 0,
+                ordinal,
+                text: String::new(),
+            },
+        });
+        assert_eq!(anchor(&rows, &s, &hit), Some(1));
+        hit.id = 4;
+        assert_eq!(anchor(&rows, &s, &hit), None);
+        hit.id = 3;
+        hit.data = serde_json::json!({"offset":9});
+        let rows = [0..5, 5..10].map(|r| Row {
+            source: 0,
+            part: Part::Body(r),
+        });
+        assert_eq!(anchor(&rows, &s, &hit), Some(1));
+    }
+    #[test]
+    fn groups_follow_local_calendar_not_a_24_hour_window() {
+        let now = Local::now();
+        let ms = now.timestamp_millis();
+        let day = now.date_naive();
+        assert_eq!(group(ms, day).0, "Today");
+        assert_eq!(group(ms, day.succ_opt().unwrap()).0, "Yesterday");
+        assert_eq!(
+            group(ms, day.succ_opt().unwrap().succ_opt().unwrap()).0,
+            "Earlier"
+        );
+    }
+}
+
+// Modified for Nous.

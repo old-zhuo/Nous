@@ -1,0 +1,45 @@
+name: Verify published packages
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            package: nous-windows-x64.zip
+          - os: ubuntu-24.04
+            package: nous-linux-x86_64-musl.tar.gz
+          - os: ubuntu-24.04-arm
+            package: nous-linux-aarch64-musl.tar.gz
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download archives for the current tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          dir="target/dist/$GITHUB_REF_NAME"
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --pattern "$PACKAGE" --dir "$dir"
+          if [ "$RUNNER_OS" = Windows ]; then
+            gh release download "$GITHUB_REF_NAME" --pattern nous-windows-x64-setup.exe --dir "$dir"
+          fi
+      - run: python tests/verify_packages.py --native-only
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        name: Reinstall and verify local sessions
+        run: ./tests/windows_shortcuts.ps1

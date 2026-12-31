@@ -1,0 +1,20 @@
+1 ICON "assets/nous.ico"
+1 VERSIONINFO
+FILEVERSION NOUS_NUMERIC
+PRODUCTVERSION NOUS_NUMERIC
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "ProductName", "Nous\0"
+            VALUE "FileVersion", "NOUS_SEMVER\0"
+            VALUE "ProductVersion", "NOUS_SEMVER\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

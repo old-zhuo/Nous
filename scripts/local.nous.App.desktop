@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nous
+Comment=Work with your personal agent on local and remote projects
+Comment[zh_CN]=与个人智能体协作处理本地和远程项目
+Exec=nous-desktop
+Icon=local.nous.App
+Terminal=false
+Categories=Development;
+StartupNotify=false
+StartupWMClass=local.nous.App

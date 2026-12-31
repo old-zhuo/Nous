@@ -1,0 +1,79 @@
+# ~/.nous/config.toml — each machine owns its models, keys and tools.
+# `nous reload` applies changes between turns. The desktop default overrides list order.
+# Settings > Sub Agents writes a separate NOUS_HOME/subagents.json on each Host.
+# Defaults (JSON, not TOML): {"enabled":true,"limit":4,"model":null,"effort":null}
+# Manage project access per Host in Settings > Hosts & connections.
+# On demand (default) asks in chat even when no directories are approved.
+# The preferred location alone never grants access.
+# full_project_access = false
+# project_roots = ["/home/alice/src"]
+# default_project_directory = "/home/alice/src"
+
+[[models]]
+name = "DeepSeek"
+id = "deepseek-flash"
+url = "https://api.deepseek.com/chat/completions"
+key_env = "DEEPSEEK_API_KEY"
+# extra = { temperature = 0.2 }
+
+# Optional examples: uncomment only the model you use.
+# [[models]]
+# name = "OpenCode Go"
+# id = "deepseek-v4-pro"
+# url = "https://opencode.ai/inference/go/openai/v1/chat/completions"
+# key_env = "OPENCODE_API_KEY"
+
+# [[models]]
+# name = "OpenRouter"
+# id = "openai/gpt-4.1"
+# url = "https://openrouter.ai/api/v1/chat/completions"
+# key_env = "OPENROUTER_API_KEY"
+
+# [[models]]
+# name = "Xiaomi MiMo API"
+# id = "mimo-v2.6-pro"
+# url = "https://api.xiaomimimo.com/v1/chat/completions"
+# key_env = "MIMO_API_KEY"
+
+# [[models]]
+# name = "Xiaomi MiMo Token Plan"
+# id = "mimo-v2.6-flash"
+# url = "https://token-plan-cn.xiaomimimo.com/v1/chat/completions"
+# key_env = "MIMO_TOKEN_PLAN_KEY"
+
+# [[models]]
+# name = "OpenAI"
+# id = "gpt-4.1"
+# url = "https://api.openai.com/v1/chat/completions"
+# key_env = "OPENAI_API_KEY"
+
+# [[models]]
+# name = "Local"
+# id = "qwen3:8b"
+# url = "http://127.0.0.1:11434/v1/chat/completions"
+
+# stream_usage = false  # for servers which reject stream_options
+
+# [[models]]
+# name = "Claude"
+# api = "anthropic"
+# url = "https://api.anthropic.com/v1/messages"
+# id = "your-model-id"
+# key_env = "ANTHROPIC_API_KEY"
+
+# Remote hosts are client-side. Use aliases from ~/.ssh/config.
+# [[hosts]]
+# name = "build"
+# ssh = "devbox"
+# Omit binary for automatic Windows x64 or Linux x86_64/ARM64 deployment. Set only for a manual install:
+# binary = ".cargo/bin/nous"
+
+# Extensions receive JSON on stdin in the session directory, return text on stdout.
+# [[extensions]]
+# name = "checks"
+# description = "Run project checks"
+# command = "cargo test --locked"
+# slot = "tool"
+# schema = '{"type":"object","properties":{}}'
+
+# Modified for Nous.

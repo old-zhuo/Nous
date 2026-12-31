@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "tidal",
+  "name": "Tidal Night",
+  "appearance": "dark",
+  "colors": {
+    "surface.base": "#0C1826",
+    "surface.canvas": "#122237",
+    "surface.subtle": "#192C44",
+    "surface.input": "#1B3049",
+    "surface.elevated": "#1E344F",
+    "foreground.primary": "#DEEDFB",
+    "foreground.secondary": "#ABC2DB",
+    "border.default": "#304963",
+    "accent.fill": "#83B3F2",
+    "accent.text": "#9DC6FC",
+    "accent.subtle": "#264365",
+    "status.success": "#69DEC6",
+    "status.error": "#FF908F",
+    "status.info": "#73D5F8",
+    "status.warning": "#FBD183"
+  }
+}

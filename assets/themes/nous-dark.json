@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "nous-dark",
+  "name": "Nous Dark",
+  "appearance": "dark",
+  "colors": {
+    "surface.base": "#101E26",
+    "surface.canvas": "#14252D",
+    "surface.subtle": "#1C3840",
+    "surface.input": "#192E37",
+    "surface.elevated": "#1B323B",
+    "foreground.primary": "#E6F6F7",
+    "foreground.secondary": "#AAC2C8",
+    "border.default": "#2D4852",
+    "accent.fill": "#08776D",
+    "accent.text": "#78E4D1",
+    "accent.subtle": "#1C4747",
+    "status.success": "#7BDAB3",
+    "status.error": "#FF98A5",
+    "status.info": "#99C9FF",
+    "status.warning": "#F0C681",
+    "interaction.hover": "#233F49",
+    "accent.fill_hover": "#08685F"
+  }
+}

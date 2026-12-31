@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "nous-light",
+  "name": "Nous Light",
+  "appearance": "light",
+  "colors": {
+    "surface.base": "#F2F9F9",
+    "surface.canvas": "#FCFDFE",
+    "surface.subtle": "#E5F8F5",
+    "surface.input": "#FFFFFF",
+    "surface.elevated": "#FFFFFF",
+    "foreground.primary": "#162E36",
+    "foreground.secondary": "#52696F",
+    "border.default": "#D8E7E9",
+    "accent.fill": "#08786F",
+    "accent.text": "#006D67",
+    "accent.subtle": "#D5F5EF",
+    "status.success": "#107356",
+    "status.error": "#B52C47",
+    "status.info": "#285F9A",
+    "status.warning": "#87510A",
+    "interaction.hover": "#E3F1F2",
+    "accent.fill_hover": "#07665F"
+  }
+}

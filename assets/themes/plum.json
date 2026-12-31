@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "plum",
+  "name": "Plum Velvet",
+  "appearance": "dark",
+  "colors": {
+    "surface.base": "#1E1928",
+    "surface.canvas": "#262031",
+    "surface.subtle": "#31293E",
+    "surface.input": "#342C41",
+    "surface.elevated": "#392F47",
+    "foreground.primary": "#F1E7F7",
+    "foreground.secondary": "#C6B8D6",
+    "border.default": "#504362",
+    "accent.fill": "#CFA8E4",
+    "accent.text": "#E2BCEF",
+    "accent.subtle": "#503B60",
+    "status.success": "#92DABD",
+    "status.error": "#FF9EAF",
+    "status.info": "#BDB3FF",
+    "status.warning": "#F2C68D",
+    "text.link": "#BDB3FF"
+  }
+}

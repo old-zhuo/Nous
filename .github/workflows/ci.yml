@@ -1,0 +1,90 @@
+name: Nous checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      public_network:
+        description: Check public DNS and HTTP access on Linux
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nous-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Host and CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+      - run: cargo test --locked --no-default-features --no-fail-fast
+      - name: Fetch a public page with the built-in network client
+        if: runner.os == 'Linux' && inputs.public_network
+        run: cargo test --locked --no-default-features --lib fetch_public_page -- --ignored --nocapture
+      - name: Verify candidate-to-stable Host upgrade and paused queues
+        shell: pwsh
+        run: |
+          $env:NOUS_BASELINE_BIN = python tests/baseline.py "$env:RUNNER_TEMP/baseline"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --no-default-features --test remote_host
+      - name: Check restart, rollback and competing writers
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --no-default-features --bin nous
+          timeout 180 bash tests/host_lifecycle.sh target/debug/nous "$RUNNER_TEMP/baseline/nous"
+      - name: Compare full snapshots and patches across slow and restarted clients
+        if: runner.os == 'Linux'
+        run: timeout 120 python3 -u tests/sync_relay.py target/debug/nous
+      - name: Reconnect through a disposable loopback SSH server
+        if: runner.os == 'Linux'
+        run: |
+          if [ ! -x /usr/sbin/sshd ]; then sudo apt-get update; fi
+          timeout 420 bash tests/ssh_loopback.sh "$RUNNER_TEMP/baseline/nous" target/debug/nous
+
+  desktop:
+    name: Windows desktop and updater
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
+      - name: Locate the Direct3D shader compiler
+        shell: pwsh
+        run: |
+          $fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$fxc) { throw 'Missing Windows SDK shader compiler' }
+          "GPUI_FXC_PATH=$($fxc.FullName)" >> $env:GITHUB_ENV
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --bin nous-desktop --test desktop_update
